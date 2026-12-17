@@ -1,0 +1,89 @@
+name: 更新南臺開課總表並部署至 GitHub Pages
+
+on:
+  schedule:
+    # 每天台灣時間中午 12:00（UTC 04:00）自動更新總表
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      semes:
+        description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 2 個學期）"
+        required: false
+        default: ""
+      count:
+        description: "未指定學期時抓取最新幾個學期（預設 2）"
+        required: false
+        default: "2"
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-scrape"
+  cancel-in-progress: false
+
+jobs:
+  scrape-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 檢出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: 安裝爬蟲套件
+        run: python -m pip install -r scraper/requirements.txt
+
+      - name: 執行爬蟲單元測試
+        run: |
+          cd scraper
+          python -m unittest test_scrape.py -v
+
+      - name: 爬取南臺科大最新開課總表
+        env:
+          INPUT_SEMES: ${{ github.event.inputs.semes }}
+          INPUT_COUNT: ${{ github.event.inputs.count }}
+        run: |
+          if [ -n "$INPUT_SEMES" ]; then
+            python scraper/scrape.py --out-dir docs/data --semes "$INPUT_SEMES"
+          else
+            CNT="${INPUT_COUNT:-2}"
+            python scraper/scrape.py --out-dir docs/data --count "$CNT"
+          fi
+
+      - name: 提交更新後的總表 JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: 自動更新南臺開課總表資料"
+            git push
+          else
+            echo "總表資料無異動，略過 commit"
+          fi
+
+      - name: 打包靜態網站供 GitHub Pages 部署
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: scrape-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
