@@ -1,0 +1,975 @@
+(() => {
+  "use strict";
+
+  const GE_DEPT_CODE = "13";
+  const VALID_PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14];
+  const PERIOD_TIMES = {
+    1: "08:10-09:00",
+    2: "09:10-10:00",
+    3: "10:10-11:00",
+    4: "11:10-12:00",
+    5: "13:00-13:50",
+    6: "14:00-14:50",
+    7: "15:00-15:50",
+    8: "16:00-16:50",
+    9: "16:50-17:40",
+    11: "18:20-19:05",
+    12: "19:05-19:50",
+    13: "20:00-20:45",
+    14: "20:45-21:30",
+  };
+  const DAY_NAMES = {
+    1: "週一",
+    2: "週二",
+    3: "週三",
+    4: "週四",
+    5: "週五",
+    6: "週六",
+    7: "週日",
+  };
+  const GRADE_LABELS = {
+    1: "一年級",
+    2: "二年級",
+    3: "三年級",
+    4: "四年級",
+    5: "五年級",
+    6: "六年級",
+    7: "七年級",
+  };
+  const STORAGE_PREFIX = "stust_pages_v1_";
+  const PAGE_SIZE = 80;
+
+  const state = {
+    indexData: null,
+    activeSemes: null,
+    catalog: null,
+    courseMap: new Map(),
+    enrolledIds: [],
+    simIds: [],
+    selectedDeptFilter: "",
+    classSearchQuery: "",
+    selectedClass: "",
+    prefillSelfOpt: false,
+    prefillAdvisor: true,
+    prefillWinter: false,
+    showWeekend: false,
+    skipWinter: true,
+    // 搜尋狀態
+    keyword: "",
+    filterDept: "",
+    filterType: "",
+    filterCategory: "",
+    selectedDays: [],
+    dayPeriodsMap: {}, // { [day]: number[] }
+    onlyNoConflict: false,
+    exclCurrent: true,
+    exclWinter: true,
+    hideAdvisor: true,
+    exclNoSlots: false,
+    page: 1,
+  };
+
+  // ============================================================================
+  // 工具函式
+  // ============================================================================
+
+  function escapeHtml(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function isSafeHttpUrl(url) {
+    if (!url || typeof url !== "string") return false;
+    return url.startsWith("https://") || url.startsWith("http://");
+  }
+
+  function normalizeText(text) {
+    if (!text) return "";
+    let s = String(text).normalize("NFC");
+    s = s.replace(/\u3000|\u00a0/g, " ");
+    s = s.replace(/(?<!\d)[‧．・·]|[‧．・·](?!\d)/g, "・");
+    return s.replace(/\s+/g, " ").trim();
+  }
+
+  function normalizeSearchKey(text) {
+    let s = normalizeText(text);
+    s = s.replace(/（/g, "(").replace(/）/g, ")");
+    return s.replace(/\s+/g, "").toLowerCase();
+  }
+
+  function formatCredits(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return "0";
+    return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
+  }
+
+  function formatGradeLabel(grade) {
+    if (grade === null || grade === undefined) return "通識 / 不分年級";
+    return GRADE_LABELS[grade] || `${grade}年級`;
+  }
+
+  function courseBadges(c) {
+    const badges = [];
+    if (c.isWinter) badges.push("寒");
+    if (c.isAdvisor) badges.push("導師");
+    if (c.isAiMirror) badges.push("AI鏡像");
+    if (!c.slots || c.slots.length === 0) badges.push("無節次");
+    return badges;
+  }
+
+  // ============================================================================
+  // localStorage 狀態保存（依學期保存）
+  // ============================================================================
+
+  function saveUserState(semes) {
+    if (!semes) return;
+    try {
+      const payload = {
+        enrolledIds: state.enrolledIds,
+        simIds: state.simIds,
+        selectedDeptFilter: state.selectedDeptFilter,
+        selectedClass: state.selectedClass,
+        prefillSelfOpt: state.prefillSelfOpt,
+        prefillAdvisor: state.prefillAdvisor,
+        prefillWinter: state.prefillWinter,
+        showWeekend: state.showWeekend,
+        skipWinter: state.skipWinter,
+      };
+      localStorage.setItem(STORAGE_PREFIX + semes, JSON.stringify(payload));
+      localStorage.setItem(STORAGE_PREFIX + "last_semes", semes);
+    } catch {
+      // 忽略瀏覽器無痕模式配額限制
+    }
+  }
+
+  function loadUserState(semes) {
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFIX + semes);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      state.enrolledIds = Array.isArray(saved.enrolledIds) ? saved.enrolledIds : [];
+      state.simIds = Array.isArray(saved.simIds) ? saved.simIds : [];
+      state.selectedDeptFilter = saved.selectedDeptFilter || "";
+      state.selectedClass = saved.selectedClass || "";
+      state.prefillSelfOpt = Boolean(saved.prefillSelfOpt);
+      state.prefillAdvisor = saved.prefillAdvisor !== undefined ? Boolean(saved.prefillAdvisor) : true;
+      state.prefillWinter = Boolean(saved.prefillWinter);
+      state.showWeekend = Boolean(saved.showWeekend);
+      state.skipWinter = saved.skipWinter !== undefined ? Boolean(saved.skipWinter) : true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ============================================================================
+  // 必修預填與衝堂運算
+  // ============================================================================
+
+  function computePrefillIds(courses, selectedClass, includeSelfOpt, includeAdvisor, includeWinter) {
+    if (!selectedClass) return [];
+    const res = [];
+    for (const c of courses) {
+      if (c.deptCode === GE_DEPT_CODE) continue;
+      if (c.className !== selectedClass) continue;
+      if (!c.type || !c.type.includes("必修")) continue;
+      if (c.type.includes("自選") && !includeSelfOpt) continue;
+      if (c.isAdvisor && !includeAdvisor) continue;
+      if (c.isWinter && !includeWinter) continue;
+      res.push(c.id);
+    }
+    return res;
+  }
+
+  function applyClassPrefill() {
+    if (!state.catalog) return;
+    const newEnrolled = computePrefillIds(
+      state.catalog.courses,
+      state.selectedClass,
+      state.prefillSelfOpt,
+      state.prefillAdvisor,
+      state.prefillWinter
+    );
+    state.enrolledIds = newEnrolled;
+    const enrSet = new Set(newEnrolled);
+    state.simIds = state.simIds.filter((id) => !enrSet.has(id));
+    saveUserState(state.activeSemes);
+  }
+
+  function analyzeSchedule() {
+    const enrolledCourses = state.enrolledIds.map((id) => state.courseMap.get(id)).filter(Boolean);
+    const simCourses = state.simIds.map((id) => state.courseMap.get(id)).filter(Boolean);
+    const slotMap = new Map();
+
+    for (const c of enrolledCourses) {
+      if (state.skipWinter && c.isWinter) continue;
+      for (const sl of c.slots || []) {
+        const key = `${sl.day}-${sl.period}`;
+        if (!slotMap.has(key)) slotMap.set(key, []);
+        slotMap.get(key).push({ source: "enrolled", course: c });
+      }
+    }
+
+    for (const c of simCourses) {
+      if (state.skipWinter && c.isWinter) continue;
+      for (const sl of c.slots || []) {
+        const key = `${sl.day}-${sl.period}`;
+        if (!slotMap.has(key)) slotMap.set(key, []);
+        slotMap.get(key).push({ source: "sim", course: c });
+      }
+    }
+
+    const conflicts = [];
+    let hasWeekend = false;
+    for (const [key, entries] of slotMap.entries()) {
+      const [dStr, pStr] = key.split("-");
+      const day = Number(dStr);
+      const period = Number(pStr);
+      if (day === 6 || day === 7) hasWeekend = true;
+      if (entries.length > 1) {
+        conflicts.push({ day, period, entries });
+      }
+    }
+    conflicts.sort((a, b) => a.day - b.day || a.period - b.period);
+
+    return {
+      enrolledCourses,
+      simCourses,
+      slotMap,
+      occupiedKeys: new Set(slotMap.keys()),
+      conflicts,
+      hasWeekend,
+    };
+  }
+
+  function hasConflictWithOccupied(c, occupiedKeys) {
+    if (state.skipWinter && c.isWinter) return false;
+    for (const sl of c.slots || []) {
+      if (occupiedKeys.has(`${sl.day}-${sl.period}`)) return true;
+    }
+    return false;
+  }
+
+  function matchDayPeriodFilter(c) {
+    if (state.selectedDays.length === 0) return true;
+    const slots = c.slots || [];
+    for (const d of state.selectedDays) {
+      const targetPeriods = state.dayPeriodsMap[d] || [];
+      if (targetPeriods.length === 0) {
+        if (slots.some((sl) => sl.day === d)) return true;
+      } else {
+        const pSet = new Set(targetPeriods);
+        if (slots.some((sl) => sl.day === d && pSet.has(sl.period))) return true;
+      }
+    }
+    return false;
+  }
+
+  function sortCoursesByGrade(list) {
+    return list.slice().sort((a, b) => {
+      const ga = a.grade !== null && a.grade !== undefined ? a.grade : 99;
+      const gb = b.grade !== null && b.grade !== undefined ? b.grade : 99;
+      if (ga !== gb) return ga - gb;
+      if (a.deptCode !== b.deptCode) return String(a.deptCode).localeCompare(String(b.deptCode));
+      if (a.className !== b.className) return String(a.className).localeCompare(String(b.className), "zh-Hant");
+      return String(a.id).localeCompare(String(b.id));
+    });
+  }
+
+  // ============================================================================
+  // 畫面渲染
+  // ============================================================================
+
+  function renderSidebarControls() {
+    const courses = state.catalog.courses;
+    const facets = state.catalog.facets;
+
+    document.getElementById("catalogMeta").innerHTML = `
+      <div>學期：<strong>${escapeHtml(state.catalog.semesterLabel)}</strong></div>
+      <div>總課程數：<strong>${courses.length.toLocaleString()}</strong> 門</div>
+      <div>資料更新：${escapeHtml(state.catalog.fetchedAt)}</div>
+    `;
+
+    // 1. 部門篩選（排除通識中心 13）
+    const deptSel = document.getElementById("selectDeptFilter");
+    const nonGeDepts = facets.departments.filter(([code]) => code !== GE_DEPT_CODE);
+    deptSel.innerHTML =
+      '<option value="">全部單位</option>' +
+      nonGeDepts
+        .map(([code, name]) => `<option value="${escapeHtml(code)}">[${escapeHtml(code)}] ${escapeHtml(name)}</option>`)
+        .join("");
+    deptSel.value = state.selectedDeptFilter;
+
+    // 2. 班級下拉選單（搭配搜尋關鍵字）
+    const q = normalizeSearchKey(state.classSearchQuery);
+    const classSet = new Set();
+    for (const c of courses) {
+      if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
+      if (state.selectedDeptFilter && c.deptCode !== state.selectedDeptFilter) continue;
+      if (q && !normalizeSearchKey(c.className).includes(q)) continue;
+      classSet.add(c.className);
+    }
+    const classes = Array.from(classSet).sort((a, b) => a.localeCompare(b, "zh-Hant"));
+    const classSel = document.getElementById("selectClass");
+    classSel.innerHTML =
+      '<option value="">（請選擇班級）</option>' +
+      classes.map((cls) => `<option value="${escapeHtml(cls)}">${escapeHtml(cls)}</option>`).join("");
+    if (state.selectedClass && classSet.has(state.selectedClass)) {
+      classSel.value = state.selectedClass;
+    } else if (state.selectedClass && !q) {
+      state.selectedClass = "";
+      classSel.value = "";
+    }
+
+    // 3. 自選必修開關顯示條件
+    const hasSelfOpt = facets.types.some((t) => t.includes("自選"));
+    document.getElementById("wrapPrefillSelfOpt").style.display = hasSelfOpt ? "inline-flex" : "none";
+    document.getElementById("chkPrefillSelfOpt").checked = state.prefillSelfOpt;
+    document.getElementById("chkPrefillAdvisor").checked = state.prefillAdvisor;
+    document.getElementById("chkPrefillWinter").checked = state.prefillWinter;
+    document.getElementById("btnResetClass").disabled = !state.selectedClass;
+
+    // 4. 篩選區下拉選單
+    const fDept = document.getElementById("filterDept");
+    fDept.innerHTML =
+      '<option value="">全部開課單位</option>' +
+      facets.departments
+        .map(([code, name]) => `<option value="${escapeHtml(code)}">[${escapeHtml(code)}] ${escapeHtml(name)}</option>`)
+        .join("");
+    fDept.value = state.filterDept;
+
+    const fType = document.getElementById("filterType");
+    fType.innerHTML =
+      '<option value="">全部修別</option>' +
+      facets.types.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+    fType.value = state.filterType;
+
+    const fCat = document.getElementById("filterCategory");
+    fCat.innerHTML =
+      '<option value="">全部通識領域</option>' +
+      facets.categories.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join("");
+    fCat.value = state.filterCategory;
+  }
+
+  function renderDayPeriodUI() {
+    const dayBox = document.getElementById("dayCheckboxes");
+    dayBox.innerHTML = [1, 2, 3, 4, 5, 6, 7]
+      .map((d) => {
+        const checked = state.selectedDays.includes(d) ? "checked" : "";
+        return `<label class="day-chip"><input type="checkbox" data-day="${d}" ${checked} /><span>${DAY_NAMES[d]}</span></label>`;
+      })
+      .join("");
+
+    dayBox.querySelectorAll("input[type=checkbox]").forEach((inp) => {
+      inp.addEventListener("change", (e) => {
+        const d = Number(e.target.dataset.day);
+        if (e.target.checked) {
+          if (!state.selectedDays.includes(d)) state.selectedDays.push(d);
+          state.selectedDays.sort((a, b) => a - b);
+        } else {
+          state.selectedDays = state.selectedDays.filter((x) => x !== d);
+        }
+        state.page = 1;
+        renderDayPeriodUI();
+        renderSearchResults();
+      });
+    });
+
+    const perDayBox = document.getElementById("perDayPeriodsContainer");
+    if (state.selectedDays.length === 0) {
+      perDayBox.innerHTML = "";
+      return;
+    }
+
+    perDayBox.innerHTML = state.selectedDays
+      .map((d) => {
+        const selectedP = new Set(state.dayPeriodsMap[d] || []);
+        const chips = VALID_PERIODS.map((p) => {
+          const chk = selectedP.has(p) ? "checked" : "";
+          return `<label class="period-chip" title="${PERIOD_TIMES[p]}"><input type="checkbox" data-day="${d}" data-period="${p}" ${chk} /><span>第${p}節</span></label>`;
+        }).join("");
+        return `
+          <div class="day-period-row">
+            <div class="day-period-header">
+              <span>${DAY_NAMES[d]} 節次（不勾選代表該日不限節次）</span>
+              <button type="button" class="btn-link" data-clear-day="${d}">清除${DAY_NAMES[d]}節次</button>
+            </div>
+            <div class="period-chip-grid">${chips}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    perDayBox.querySelectorAll("input[type=checkbox]").forEach((inp) => {
+      inp.addEventListener("change", (e) => {
+        const d = Number(e.target.dataset.day);
+        const p = Number(e.target.dataset.period);
+        const cur = new Set(state.dayPeriodsMap[d] || []);
+        if (e.target.checked) cur.add(p);
+        else cur.delete(p);
+        state.dayPeriodsMap[d] = Array.from(cur).sort((a, b) => a - b);
+        state.page = 1;
+        renderSearchResults();
+      });
+    });
+
+    perDayBox.querySelectorAll("button[data-clear-day]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const d = Number(e.target.dataset.clearDay);
+        state.dayPeriodsMap[d] = [];
+        state.page = 1;
+        renderDayPeriodUI();
+        renderSearchResults();
+      });
+    });
+  }
+
+  function renderAll() {
+    if (!state.catalog) return;
+    const info = analyzeSchedule();
+    const enrCredits = info.enrolledCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
+    const simCredits = info.simCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
+
+    // 1. 左側欄摘要與模擬清單
+    document.getElementById("enrolledSummary").textContent =
+      `目前已選：${info.enrolledCourses.length} 門 / ${formatCredits(enrCredits)} 學分`;
+
+    const btnClearSim = document.getElementById("btnClearSim");
+    const simContainer = document.getElementById("simListContainer");
+    if (info.simCourses.length === 0) {
+      btnClearSim.style.display = "none";
+      simContainer.innerHTML =
+        '<div class="hint-text">尚未加入任何模擬課程，請於右側查找課程並點擊「+ 模擬」。</div>';
+    } else {
+      btnClearSim.style.display = "inline-block";
+      simContainer.innerHTML = info.simCourses
+        .map(
+          (sc) => `
+          <div class="sim-item">
+            <div>
+              <div class="sim-item-title">${escapeHtml(sc.id)} ${escapeHtml(sc.name)}</div>
+              <div class="sim-item-meta">${formatCredits(sc.credits)} 學分 · ${escapeHtml(sc.timeDisplay)}</div>
+            </div>
+            <button type="button" class="btn btn-danger-outline" data-rm-sim="${escapeHtml(sc.id)}">✕</button>
+          </div>`
+        )
+        .join("");
+
+      simContainer.querySelectorAll("button[data-rm-sim]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const id = e.currentTarget.dataset.rmSim;
+          state.simIds = state.simIds.filter((x) => x !== id);
+          saveUserState(state.activeSemes);
+          renderAll();
+        });
+      });
+    }
+
+    // 2. 頂部狀態膠囊列
+    const conflictClass = info.conflicts.length > 0 ? "pill-red" : "pill-green";
+    const conflictText = info.conflicts.length > 0 ? `衝堂 ${info.conflicts.length} 節` : "無衝堂";
+    document.getElementById("statusBar").innerHTML = `
+      <span class="pill pill-neutral">${escapeHtml(state.catalog.semesterLabel)}</span>
+      <span class="pill pill-blue">已選 ${info.enrolledCourses.length} 門 / ${formatCredits(enrCredits)} 學分</span>
+      <span class="pill pill-green">模擬 +${info.simCourses.length} 門 / +${formatCredits(simCredits)} 學分</span>
+      <span class="pill pill-neutral">佔用 ${info.occupiedKeys.size} 節</span>
+      <span class="pill ${conflictClass}">${conflictText}</span>
+    `;
+
+    // 3. 衝堂警告橫幅
+    const banner = document.getElementById("conflictBanner");
+    if (info.conflicts.length > 0) {
+      const lines = info.conflicts.slice(0, 5).map((cf) => {
+        const names = cf.entries.map((e) => escapeHtml(e.course.name)).join(" / ");
+        return `<li>${DAY_NAMES[cf.day]} 第 ${cf.period} 節：${names}</li>`;
+      });
+      const extra = info.conflicts.length > 5 ? `<li>...另有 ${info.conflicts.length - 5} 處衝堂</li>` : "";
+      banner.style.display = "block";
+      banner.innerHTML = `<strong>偵測到 ${info.conflicts.length} 個衝堂節次！</strong><ul style="margin:6px 0 0 18px;padding:0;">${lines.join("")}${extra}</ul>`;
+    } else {
+      banner.style.display = "none";
+      banner.innerHTML = "";
+    }
+
+    // 4. 週課表
+    document.getElementById("chkShowWeekend").checked = state.showWeekend;
+    document.getElementById("chkSkipWinter").checked = state.skipWinter;
+    document.getElementById("weekendNotice").style.display =
+      info.hasWeekend && !state.showWeekend ? "block" : "none";
+
+    const days = state.showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
+    let ttHtml = '<table class="stust-tt"><thead><tr><th class="p-col">節次 / 時間</th>';
+    for (const d of days) ttHtml += `<th>${DAY_NAMES[d]}</th>`;
+    ttHtml += "</tr></thead><tbody>";
+
+    for (const p of VALID_PERIODS) {
+      ttHtml += `<tr><td class="p-col">第 ${p} 節<span class="p-time">${PERIOD_TIMES[p]}</span></td>`;
+      for (const d of days) {
+        const entries = info.slotMap.get(`${d}-${p}`) || [];
+        if (entries.length === 0) {
+          ttHtml += '<td class="stust-cell-empty"></td>';
+          continue;
+        }
+        const isConflict = entries.length > 1;
+        ttHtml += `<td${isConflict ? ' style="background:#fef2f2;"' : ""}>`;
+        for (const item of entries) {
+          const c = item.course;
+          const cls = isConflict
+            ? "stust-card stust-conflict"
+            : item.source === "enrolled"
+            ? "stust-card stust-enrolled"
+            : "stust-card stust-sim";
+          const tag = isConflict ? "衝堂" : item.source === "enrolled" ? "已選" : "模擬";
+          ttHtml += `
+            <div class="${cls}">
+              <div class="stust-cname">[${tag}] ${escapeHtml(c.name)}</div>
+              <div class="stust-cmeta">${escapeHtml(c.teacher || "未標示")} · ${escapeHtml(c.id)} · ${escapeHtml(c.type)} (${formatCredits(c.credits)}學分)</div>
+            </div>
+          `;
+        }
+        ttHtml += "</td>";
+      }
+      ttHtml += "</tr>";
+    }
+    ttHtml += "</tbody></table>";
+    document.getElementById("timetableContainer").innerHTML = ttHtml;
+
+    // 5. 搜尋結果與明細
+    renderSearchResults(info.occupiedKeys);
+    renderBottomDetails(info);
+  }
+
+  function renderSearchResults(occupiedKeysArg) {
+    if (!state.catalog) return;
+    const occupiedKeys = occupiedKeysArg || analyzeSchedule().occupiedKeys;
+    const enrSet = new Set(state.enrolledIds);
+    const simSet = new Set(state.simIds);
+    const kwKey = normalizeSearchKey(state.keyword);
+
+    const filtered = [];
+    for (const c of state.catalog.courses) {
+      if (kwKey && (!c.searchKey || !c.searchKey.includes(kwKey))) continue;
+      if (state.filterDept && c.deptCode !== state.filterDept) continue;
+      if (state.filterType && c.type !== state.filterType) continue;
+      if (state.filterCategory && c.category !== state.filterCategory) continue;
+      if (!matchDayPeriodFilter(c)) continue;
+      if (state.exclCurrent && (enrSet.has(c.id) || simSet.has(c.id))) continue;
+      if (state.exclWinter && c.isWinter) continue;
+      if (state.hideAdvisor && c.isAdvisor) continue;
+      if (state.exclNoSlots && (!c.slots || c.slots.length === 0)) continue;
+      if (state.onlyNoConflict && hasConflictWithOccupied(c, occupiedKeys)) continue;
+      filtered.push(c);
+    }
+
+    // 自動依年級由低到高排列（一年級 -> 二年級 -> 三年級 -> 四年級 -> 通識/不分年級）
+    const sorted = sortCoursesByGrade(filtered);
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+
+    const startIdx = (state.page - 1) * PAGE_SIZE;
+    const pageItems = sorted.slice(startIdx, startIdx + PAGE_SIZE);
+
+    document.getElementById("resultCountBar").innerHTML =
+      `符合條件共 <strong>${total.toLocaleString()}</strong> 門課程（已自動依年級由低到高排列）`;
+
+    const tableWrap = document.getElementById("searchTableContainer");
+    const pageBar = document.getElementById("paginationBar");
+
+    if (total === 0) {
+      tableWrap.innerHTML =
+        '<div style="padding:16px;color:#64748b;text-align:center;">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
+      pageBar.innerHTML = "";
+      return;
+    }
+
+    const rowsHtml = pageItems
+      .map((c) => {
+        const alreadyIn = enrSet.has(c.id) || simSet.has(c.id);
+        const nameHtml = isSafeHttpUrl(c.detailUrl)
+          ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
+          : `<strong>${escapeHtml(c.name)}</strong>`;
+        const btnHtml = alreadyIn
+          ? '<span style="font-size:12px;color:#64748b;">已加入</span>'
+          : `<button type="button" class="btn btn-primary btn-sm" data-add-sim="${escapeHtml(c.id)}">+ 模擬</button>`;
+
+        return `
+          <tr>
+            <td><span class="grade-badge">${escapeHtml(formatGradeLabel(c.grade))}</span></td>
+            <td><code>${escapeHtml(c.id)}</code></td>
+            <td>${nameHtml}</td>
+            <td>${formatCredits(c.credits)}</td>
+            <td>${escapeHtml(c.type)}</td>
+            <td>${escapeHtml(c.category || "—")}</td>
+            <td>${escapeHtml(c.department)}</td>
+            <td>${escapeHtml(c.className)}</td>
+            <td>${escapeHtml(c.teacher || "—")}</td>
+            <td>${escapeHtml(c.timeDisplay)}</td>
+            <td>${btnHtml}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tableWrap.innerHTML = `
+      <table class="res-table">
+        <thead>
+          <tr>
+            <th>年級</th>
+            <th>課號</th>
+            <th>課程名稱</th>
+            <th>學分</th>
+            <th>修別</th>
+            <th>通識領域</th>
+            <th>開課單位</th>
+            <th>班級</th>
+            <th>教師</th>
+            <th>時間</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+
+    tableWrap.querySelectorAll("button[data-add-sim]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const cid = e.currentTarget.dataset.addSim;
+        if (!state.simIds.includes(cid) && !state.enrolledIds.includes(cid)) {
+          state.simIds.push(cid);
+          saveUserState(state.activeSemes);
+          renderAll();
+        }
+      });
+    });
+
+    pageBar.innerHTML = `
+      <span>第 ${state.page} / ${totalPages} 頁（顯示 ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} 筆）</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btnPrevPage" class="btn btn-secondary btn-sm" type="button" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>
+        <button id="btnNextPage" class="btn btn-secondary btn-sm" type="button" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button>
+      </div>
+    `;
+    document.getElementById("btnPrevPage").addEventListener("click", () => {
+      if (state.page > 1) {
+        state.page -= 1;
+        renderSearchResults();
+      }
+    });
+    document.getElementById("btnNextPage").addEventListener("click", () => {
+      if (state.page < totalPages) {
+        state.page += 1;
+        renderSearchResults();
+      }
+    });
+  }
+
+  function renderBottomDetails(info) {
+    const totalCount = info.enrolledCourses.length + info.simCourses.length;
+    document.getElementById("summaryEnrolled").textContent = `已填入／已選課程明細（${totalCount} 門）`;
+    const listEl = document.getElementById("enrolledDetailList");
+
+    if (totalCount === 0) {
+      listEl.innerHTML = '<div class="hint-text">目前尚未選入任何課程，請從左側欄選擇班級或上方加入模擬課程。</div>';
+    } else {
+      const renderRow = (c, source) => {
+        const badges = courseBadges(c)
+          .map((b) => `<span class="tag-badge">${escapeHtml(b)}</span>`)
+          .join("");
+        const titleHtml = isSafeHttpUrl(c.detailUrl)
+          ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
+          : `<strong>${escapeHtml(c.name)}</strong>`;
+        const srcTag = source === "sim" ? '<span class="tag-badge" style="background:#dcfce7;color:#14532d;">模擬</span>' : "";
+        return `
+          <div class="detail-row">
+            <div>${srcTag} ${titleHtml} ${badges}<div class="sim-item-meta">${escapeHtml(c.id)}</div></div>
+            <div>${escapeHtml(c.teacher || "—")}</div>
+            <div>${escapeHtml(c.timeDisplay)}</div>
+            <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
+            <div><button type="button" class="btn btn-danger-outline" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button></div>
+          </div>
+        `;
+      };
+
+      listEl.innerHTML =
+        info.enrolledCourses.map((c) => renderRow(c, "enrolled")).join("") +
+        info.simCourses.map((c) => renderRow(c, "sim")).join("");
+
+      listEl.querySelectorAll("button[data-rm-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const src = e.currentTarget.dataset.rmSrc;
+          const cid = e.currentTarget.dataset.rmId;
+          if (src === "enrolled") {
+            state.enrolledIds = state.enrolledIds.filter((x) => x !== cid);
+          } else {
+            state.simIds = state.simIds.filter((x) => x !== cid);
+          }
+          saveUserState(state.activeSemes);
+          renderAll();
+        });
+      });
+    }
+
+    // 同班級其他未加入課程
+    const otherSection = document.getElementById("detailsOtherClass");
+    const otherListEl = document.getElementById("otherClassList");
+    if (!state.selectedClass) {
+      otherSection.style.display = "none";
+      return;
+    }
+
+    otherSection.style.display = "block";
+    const enrSet = new Set(state.enrolledIds);
+    const simSet = new Set(state.simIds);
+    const others = state.catalog.courses
+      .filter(
+        (c) =>
+          c.deptCode !== GE_DEPT_CODE &&
+          c.className === state.selectedClass &&
+          !enrSet.has(c.id) &&
+          !simSet.has(c.id)
+      )
+      .sort((a, b) => {
+        const ra = a.type && a.type.includes("必修") ? 0 : 1;
+        const rb = b.type && b.type.includes("必修") ? 0 : 1;
+        return ra - rb || String(a.id).localeCompare(String(b.id));
+      });
+
+    document.getElementById("summaryOtherClass").textContent =
+      `同班級其他未加入課程（${state.selectedClass}，共 ${others.length} 門）`;
+
+    if (others.length === 0) {
+      otherListEl.innerHTML = '<div class="hint-text">該班級所有課程皆已加入課表。</div>';
+    } else {
+      otherListEl.innerHTML = others
+        .map((c) => {
+          const isConf = hasConflictWithOccupied(c, info.occupiedKeys);
+          const confTxt = isConf ? "⚠️ 衝堂" : "✅ 不衝堂";
+          return `
+            <div class="detail-row">
+              <div><strong>${escapeHtml(c.name)}</strong> <code>${escapeHtml(c.id)}</code><div class="sim-item-meta">${confTxt}</div></div>
+              <div>${escapeHtml(c.teacher || "—")}</div>
+              <div>${escapeHtml(c.timeDisplay)}</div>
+              <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
+              <div><button type="button" class="btn btn-primary btn-sm" data-add-enrolled="${escapeHtml(c.id)}">加入</button></div>
+            </div>
+          `;
+        })
+        .join("");
+
+      otherListEl.querySelectorAll("button[data-add-enrolled]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const cid = e.currentTarget.dataset.addEnrolled;
+          if (!state.enrolledIds.includes(cid)) {
+            state.enrolledIds.push(cid);
+            saveUserState(state.activeSemes);
+            renderAll();
+          }
+        });
+      });
+    }
+  }
+
+  // ============================================================================
+  // 資料載入與事件綁定
+  // ============================================================================
+
+  async function loadSemesterCatalog(semesId) {
+    const resp = await fetch(`./data/${encodeURIComponent(semesId)}.json`, { cache: "no-store" });
+    if (!resp.ok) {
+      throw new Error(`無法讀取學期總表 ./data/${semesId}.json (HTTP ${resp.status})`);
+    }
+    const catalog = await resp.json();
+    state.activeSemes = semesId;
+    state.catalog = catalog;
+    state.courseMap = new Map(catalog.courses.map((c) => [c.id, c]));
+
+    // 載入該學期 localStorage 或重設預設
+    const hasSaved = loadUserState(semesId);
+    if (!hasSaved) {
+      state.enrolledIds = [];
+      state.simIds = [];
+      state.selectedDeptFilter = "";
+      state.selectedClass = "";
+      state.prefillSelfOpt = false;
+      state.prefillAdvisor = true;
+      state.prefillWinter = false;
+    } else {
+      // 過濾掉已不存在的課號
+      state.enrolledIds = state.enrolledIds.filter((id) => state.courseMap.has(id));
+      state.simIds = state.simIds.filter((id) => state.courseMap.has(id));
+    }
+
+    // 預設有課時自動勾選「只顯示不衝堂」
+    state.onlyNoConflict = state.enrolledIds.length > 0 || state.simIds.length > 0;
+    document.getElementById("chkOnlyNoConflict").checked = state.onlyNoConflict;
+
+    renderSidebarControls();
+    renderDayPeriodUI();
+    renderAll();
+  }
+
+  async function bootstrap() {
+    bindEvents();
+
+    try {
+      const idxResp = await fetch("./data/index.json", { cache: "no-store" });
+      if (!idxResp.ok) {
+        throw new Error(`尚未找到課程索引檔 ./data/index.json (HTTP ${idxResp.status})`);
+      }
+      const indexData = await idxResp.json();
+      state.indexData = indexData;
+
+      const semesSel = document.getElementById("selectSemester");
+      semesSel.innerHTML = indexData.semesters
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}（${s.count} 門）</option>`)
+        .join("");
+
+      let initialSemes = indexData.defaultSemester;
+      try {
+        const last = localStorage.getItem(STORAGE_PREFIX + "last_semes");
+        if (last && indexData.semesters.some((s) => s.id === last)) {
+          initialSemes = last;
+        }
+      } catch {
+        // ignore
+      }
+      semesSel.value = initialSemes;
+      await loadSemesterCatalog(initialSemes);
+    } catch (err) {
+      const errBanner = document.getElementById("loadErrorBanner");
+      errBanner.style.display = "block";
+      errBanner.innerHTML = `
+        <strong>尚無課程總表資料</strong>：${escapeHtml(err.message)}<br />
+        請確認已在 GitHub 倉庫啟用 GitHub Actions 執行爬蟲工作流，或先於本機執行 <code>python scraper/scrape.py</code> 產生 <code>docs/data/</code> 資料。
+      `;
+      document.getElementById("statusBar").innerHTML = '<span class="pill pill-red">尚未載入資料</span>';
+    }
+  }
+
+  function bindEvents() {
+    document.getElementById("btnToggleSidebar").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.toggle("open");
+    });
+
+    document.getElementById("selectSemester").addEventListener("change", async (e) => {
+      await loadSemesterCatalog(e.target.value);
+    });
+
+    document.getElementById("selectDeptFilter").addEventListener("change", (e) => {
+      state.selectedDeptFilter = e.target.value;
+      state.selectedClass = "";
+      applyClassPrefill();
+      renderSidebarControls();
+      renderAll();
+    });
+
+    document.getElementById("inputClassSearch").addEventListener("input", (e) => {
+      state.classSearchQuery = e.target.value;
+      renderSidebarControls();
+    });
+
+    document.getElementById("selectClass").addEventListener("change", (e) => {
+      state.selectedClass = e.target.value;
+      applyClassPrefill();
+      state.onlyNoConflict = state.enrolledIds.length > 0 || state.simIds.length > 0;
+      document.getElementById("chkOnlyNoConflict").checked = state.onlyNoConflict;
+      renderSidebarControls();
+      renderAll();
+    });
+
+    ["chkPrefillSelfOpt", "chkPrefillAdvisor", "chkPrefillWinter"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => {
+        state.prefillSelfOpt = document.getElementById("chkPrefillSelfOpt").checked;
+        state.prefillAdvisor = document.getElementById("chkPrefillAdvisor").checked;
+        state.prefillWinter = document.getElementById("chkPrefillWinter").checked;
+        applyClassPrefill();
+        renderAll();
+      });
+    });
+
+    document.getElementById("btnResetClass").addEventListener("click", () => {
+      applyClassPrefill();
+      renderAll();
+    });
+
+    document.getElementById("btnClearSim").addEventListener("click", () => {
+      state.simIds = [];
+      saveUserState(state.activeSemes);
+      renderAll();
+    });
+
+    document.getElementById("chkShowWeekend").addEventListener("change", (e) => {
+      state.showWeekend = e.target.checked;
+      saveUserState(state.activeSemes);
+      renderAll();
+    });
+
+    document.getElementById("chkSkipWinter").addEventListener("change", (e) => {
+      state.skipWinter = e.target.checked;
+      saveUserState(state.activeSemes);
+      renderAll();
+    });
+
+    document.getElementById("inputKeyword").addEventListener("input", (e) => {
+      state.keyword = e.target.value;
+      state.page = 1;
+      renderSearchResults();
+    });
+
+    document.getElementById("filterDept").addEventListener("change", (e) => {
+      state.filterDept = e.target.value;
+      state.page = 1;
+      renderSearchResults();
+    });
+
+    document.getElementById("filterType").addEventListener("change", (e) => {
+      state.filterType = e.target.value;
+      state.page = 1;
+      renderSearchResults();
+    });
+
+    document.getElementById("filterCategory").addEventListener("change", (e) => {
+      state.filterCategory = e.target.value;
+      state.page = 1;
+      renderSearchResults();
+    });
+
+    [
+      ["chkOnlyNoConflict", "onlyNoConflict"],
+      ["chkExclCurrent", "exclCurrent"],
+      ["chkExclWinter", "exclWinter"],
+      ["chkHideAdvisor", "hideAdvisor"],
+      ["chkExclNoSlots", "exclNoSlots"],
+    ].forEach(([elId, key]) => {
+      document.getElementById(elId).addEventListener("change", (e) => {
+        state[key] = e.target.checked;
+        state.page = 1;
+        renderSearchResults();
+      });
+    });
+
+    document.getElementById("btnClearFilters").addEventListener("click", () => {
+      state.keyword = "";
+      state.filterDept = "";
+      state.filterType = "";
+      state.filterCategory = "";
+      state.selectedDays = [];
+      state.dayPeriodsMap = {};
+      state.page = 1;
+      document.getElementById("inputKeyword").value = "";
+      document.getElementById("filterDept").value = "";
+      document.getElementById("filterType").value = "";
+      document.getElementById("filterCategory").value = "";
+      renderDayPeriodUI();
+      renderSearchResults();
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", bootstrap);
+})();
