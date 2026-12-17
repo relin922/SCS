@@ -37,7 +37,7 @@
     7: "七年級",
   };
   const STORAGE_PREFIX = "stust_pages_v1_";
-  const PAGE_SIZE = 80;
+  const PAGE_SIZE = 20;
 
   const state = {
     indexData: null,
@@ -299,6 +299,72 @@
       if (a.className !== b.className) return String(a.className).localeCompare(String(b.className), "zh-Hant");
       return String(a.id).localeCompare(String(b.id));
     });
+  }
+
+  function findMatchingClass(query, deptFilter = "") {
+    if (!state.catalog) return null;
+    const q = normalizeSearchKey(query);
+    if (!q || q.length < 2) return null;
+
+    const classSet = new Set();
+    for (const c of state.catalog.courses) {
+      if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
+      if (deptFilter && c.deptCode !== deptFilter) continue;
+      classSet.add(c.className);
+    }
+    const classes = Array.from(classSet);
+    const exact = classes.find((cls) => normalizeSearchKey(cls) === q);
+    if (exact) return exact;
+
+    const matches = classes.filter((cls) => normalizeSearchKey(cls).includes(q));
+    if (matches.length === 1) return matches[0];
+    return null;
+  }
+
+  function selectClassAutomatically(matchedClass) {
+    if (!matchedClass || matchedClass === state.selectedClass) return false;
+    state.selectedClass = matchedClass;
+    applyClassPrefill();
+    state.onlyNoConflict = state.enrolledIds.length > 0 || state.simIds.length > 0;
+    const chk = document.getElementById("chkOnlyNoConflict");
+    if (chk) chk.checked = state.onlyNoConflict;
+    renderSidebarControls();
+    renderAll();
+    showToast(`已自動選擇班級：${matchedClass}`);
+    return true;
+  }
+
+  function renderPaginationControls(container, total, totalPages, startIdx) {
+    if (!container) return;
+    if (total === 0) {
+      container.innerHTML = "";
+      return;
+    }
+    container.innerHTML = `
+      <span>第 ${state.page} / ${totalPages} 頁（顯示 ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} 筆）</span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-secondary btn-sm" type="button" data-page-dir="prev" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-page-dir="next" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button>
+      </div>
+    `;
+    const prevBtn = container.querySelector('[data-page-dir="prev"]');
+    const nextBtn = container.querySelector('[data-page-dir="next"]');
+    if (prevBtn) {
+      prevBtn.addEventListener("click", () => {
+        if (state.page > 1) {
+          state.page -= 1;
+          renderSearchResults();
+        }
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        if (state.page < totalPages) {
+          state.page += 1;
+          renderSearchResults();
+        }
+      });
+    }
   }
 
   // ============================================================================
@@ -612,12 +678,14 @@
       `符合條件共 <strong>${total.toLocaleString()}</strong> 門課程`;
 
     const tableWrap = document.getElementById("searchTableContainer");
+    const pageBarTop = document.getElementById("paginationBarTop");
     const pageBar = document.getElementById("paginationBar");
 
     if (total === 0) {
       tableWrap.innerHTML =
         '<div style="padding:24px;color:#64748b;text-align:center;">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
-      pageBar.innerHTML = "";
+      if (pageBarTop) pageBarTop.innerHTML = "";
+      if (pageBar) pageBar.innerHTML = "";
       return;
     }
 
@@ -684,25 +752,8 @@
       });
     });
 
-    pageBar.innerHTML = `
-      <span>第 ${state.page} / ${totalPages} 頁（顯示 ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} 筆）</span>
-      <div style="display:flex;gap:6px;">
-        <button id="btnPrevPage" class="btn btn-secondary btn-sm" type="button" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>
-        <button id="btnNextPage" class="btn btn-secondary btn-sm" type="button" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button>
-      </div>
-    `;
-    document.getElementById("btnPrevPage").addEventListener("click", () => {
-      if (state.page > 1) {
-        state.page -= 1;
-        renderSearchResults();
-      }
-    });
-    document.getElementById("btnNextPage").addEventListener("click", () => {
-      if (state.page < totalPages) {
-        state.page += 1;
-        renderSearchResults();
-      }
-    });
+    renderPaginationControls(pageBarTop, total, totalPages, startIdx);
+    renderPaginationControls(pageBar, total, totalPages, startIdx);
   }
 
   function renderBottomDetails(info) {
@@ -903,7 +954,12 @@
 
     document.getElementById("inputClassSearch").addEventListener("input", (e) => {
       state.classSearchQuery = e.target.value;
-      renderSidebarControls();
+      const matched = findMatchingClass(state.classSearchQuery, state.selectedDeptFilter);
+      if (matched && matched !== state.selectedClass) {
+        selectClassAutomatically(matched);
+      } else {
+        renderSidebarControls();
+      }
     });
 
     document.getElementById("selectClass").addEventListener("change", (e) => {
@@ -954,7 +1010,12 @@
     document.getElementById("inputKeyword").addEventListener("input", (e) => {
       state.keyword = e.target.value;
       state.page = 1;
-      renderSearchResults();
+      const matched = findMatchingClass(state.keyword);
+      if (matched && matched !== state.selectedClass) {
+        selectClassAutomatically(matched);
+      } else {
+        renderSearchResults();
+      }
     });
 
     document.getElementById("filterDept").addEventListener("change", (e) => {
