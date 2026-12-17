@@ -4,41 +4,61 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>南臺科大｜班級必修預填 × 總表即時分析工具</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 手機版側邊欄切換按鈕 -->
-    <button id="btnToggleSidebar" class="mobile-sidebar-btn" type="button">
-      ☰ 班級預填與模擬清單
-    </button>
+    <!-- 手機版頂部切換列 -->
+    <div class="mobile-topbar">
+      <div class="mobile-brand">
+        <span class="brand-badge">STUST</span>
+        <span>南臺排課分析工具</span>
+      </div>
+      <button id="btnToggleSidebar" class="mobile-sidebar-btn" type="button">
+        ☰ 班級與模擬清單
+      </button>
+    </div>
 
     <!-- 左側欄 -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
-        <div class="brand-title">南臺科大排課工具</div>
-        <div class="brand-sub">GitHub Pages 靜態即時版</div>
+        <div class="brand-row">
+          <span class="brand-badge">STUST</span>
+          <div>
+            <div class="brand-title">南臺科大排課工具</div>
+            <div class="brand-sub">班級必修預填 × 即時衝堂分析</div>
+          </div>
+        </div>
       </div>
 
       <section class="sb-section">
-        <h2 class="sb-title">1. 總表資料與學期</h2>
+        <div class="sb-head">
+          <span class="sb-step">1</span>
+          <h2 class="sb-title">學期與總表資料</h2>
+        </div>
         <div id="catalogMeta" class="meta-box">載入中...</div>
         <label class="field-label" for="selectSemester">切換學期</label>
         <select id="selectSemester" class="input-control"></select>
         <div class="hint-text">
-          資料由 GitHub Actions 自動定時爬取更新；若需立即抓取最新異動，可至 GitHub 倉庫的 <strong>Actions</strong> 手動執行更新工作流。
+          每日由 GitHub Actions 自動定時更新；如需立即同步可至倉庫 Actions 手動觸發。
         </div>
       </section>
 
       <section class="sb-section">
-        <h2 class="sb-title">2. 選擇班級（預填系定必修）</h2>
-        <label class="field-label" for="selectDeptFilter">開課單位（縮小範圍）</label>
+        <div class="sb-head">
+          <span class="sb-step">2</span>
+          <h2 class="sb-title">班級必修預填</h2>
+        </div>
+        <label class="field-label" for="selectDeptFilter">開課單位</label>
         <select id="selectDeptFilter" class="input-control"></select>
 
         <label class="field-label" for="inputClassSearch">搜尋班級關鍵字</label>
-        <input id="inputClassSearch" class="input-control" type="text" placeholder="例如：資工一甲、電機..." />
+        <input id="inputClassSearch" class="input-control" type="text" placeholder="輸入班級名稱，如：資工一甲、電機..." />
 
-        <label class="field-label" for="selectClass">班級</label>
+        <label class="field-label" for="selectClass">選擇班級</label>
         <select id="selectClass" class="input-control"></select>
 
         <div class="checkbox-stack">
@@ -62,22 +82,27 @@
         <div id="enrolledSummary" class="info-pill">目前已選：0 門 / 0 學分</div>
       </section>
 
-      <section class="sb-section">
+      <section class="sb-section sb-section-grow">
         <div class="sb-row-between">
-          <h2 class="sb-title">3. 模擬加選清單</h2>
+          <div class="sb-head" style="margin-bottom:0;">
+            <span class="sb-step">3</span>
+            <h2 class="sb-title">模擬加選清單</h2>
+          </div>
           <button id="btnClearSim" class="btn-link" type="button" style="display:none;">清空全部</button>
         </div>
         <div id="simListContainer" class="sim-list">
-          <div class="hint-text">尚未加入任何模擬課程，請於右側查找課程並點擊「+ 模擬」。</div>
+          <div class="empty-sim-hint">尚未加入模擬課程，可在右側課表點選空堂或於下方清單點擊「+ 模擬」。</div>
         </div>
       </section>
     </aside>
 
-    <!-- 主畫面（單頁一覽，無分頁切換） -->
+    <!-- 主畫面（單頁一覽） -->
     <main class="main-content">
-      <!-- 狀態膠囊列 -->
-      <header class="status-bar" id="statusBar">
-        <span class="pill pill-neutral">載入總表中...</span>
+      <!-- 頂部黏性狀態列 -->
+      <header class="status-bar-wrap">
+        <div class="status-bar" id="statusBar">
+          <span class="pill pill-neutral">載入總表中...</span>
+        </div>
       </header>
 
       <!-- 衝堂警告橫幅 -->
@@ -89,44 +114,57 @@
       <!-- 週課表區塊 -->
       <section class="card">
         <div class="tt-toolbar">
-          <div class="tt-controls">
-            <label class="chk-item">
-              <input id="chkShowWeekend" type="checkbox" />
-              <span>顯示週六、週日</span>
-            </label>
-            <label class="chk-item">
-              <input id="chkSkipWinter" type="checkbox" checked />
-              <span>計算衝堂與畫課表時略過 [寒] 寒假密集課</span>
-            </label>
+          <div class="tt-title-group">
+            <h2 class="card-title">週課表預覽</h2>
+            <span class="tt-tip">點擊空白節次可快速篩選該時段課程</span>
           </div>
-          <div class="tt-legend">
-            <span class="legend-dot legend-enrolled"></span>已選
-            <span class="legend-dot legend-sim"></span>模擬
-            <span class="legend-dot legend-conflict"></span>衝堂
-            <span class="legend-note">（僅顯示有效節次 1–9、11–14）</span>
+          <div class="tt-right-controls">
+            <div class="tt-controls">
+              <label class="switch-pill">
+                <input id="chkShowWeekend" type="checkbox" />
+                <span>顯示週六、週日</span>
+              </label>
+              <label class="switch-pill">
+                <input id="chkSkipWinter" type="checkbox" checked />
+                <span>略過 [寒] 課程</span>
+              </label>
+            </div>
+            <div class="tt-legend">
+              <span class="legend-item"><span class="legend-dot legend-enrolled"></span>已選</span>
+              <span class="legend-item"><span class="legend-dot legend-sim"></span>模擬</span>
+              <span class="legend-item"><span class="legend-dot legend-conflict"></span>衝堂</span>
+            </div>
           </div>
         </div>
         <div id="weekendNotice" class="notice-text" style="display:none;">
-          目前課表包含週六或週日課程，請勾選「顯示週六、週日」以檢視完整時段。
+          目前課表包含週六或週日課程，建議開啟「顯示週六、週日」以檢視完整時段。
         </div>
         <div id="timetableContainer" class="tt-wrap"></div>
       </section>
 
       <!-- 查找不衝堂課程 & 模擬加選 -->
-      <section class="card">
+      <section id="searchSection" class="card">
         <div class="section-head">
-          <h2>查找不衝堂課程 &amp; 模擬加選</h2>
-          <span class="hint-inline">結果自動依年級由低到高排列</span>
+          <div>
+            <h2 class="card-title">查找不衝堂課程 &amp; 模擬加選</h2>
+            <p class="section-sub">結果自動依年級由低到高排列（僅顯示南臺有效節次 1–9、11–14）</p>
+          </div>
+          <button id="btnClearFilters" class="btn btn-ghost" type="button">重設所有篩選</button>
         </div>
 
         <div class="search-row">
-          <input
-            id="inputKeyword"
-            class="input-control input-search"
-            type="text"
-            placeholder="關鍵字搜尋：課號、課名、教師、班級、開課單位、通識領域（例如：人工智慧、趙明良、人文藝術）"
-          />
-          <button id="btnClearFilters" class="btn btn-secondary" type="button">重設篩選</button>
+          <div class="search-input-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              id="inputKeyword"
+              class="input-control input-search"
+              type="text"
+              placeholder="搜尋課號、課名、教師、班級、開課單位或通識領域（如：人工智慧、趙明良、人文藝術）"
+            />
+          </div>
         </div>
 
         <div class="filter-grid">
@@ -146,29 +184,31 @@
 
         <!-- 指定星期與各星期獨立節次 -->
         <div class="day-period-box">
-          <div class="field-label">指定星期（勾選後可針對各星期獨立調整節次）</div>
+          <div class="day-period-top">
+            <span class="field-label" style="margin:0;">指定星期與節次（勾選星期後可分別調整節次）</span>
+          </div>
           <div id="dayCheckboxes" class="day-chip-row"></div>
           <div id="perDayPeriodsContainer" class="per-day-periods"></div>
         </div>
 
         <div class="toggle-row">
-          <label class="chk-item">
+          <label class="filter-pill">
             <input id="chkOnlyNoConflict" type="checkbox" checked />
             <span>只顯示不衝堂</span>
           </label>
-          <label class="chk-item">
+          <label class="filter-pill">
             <input id="chkExclCurrent" type="checkbox" checked />
             <span>排除已選與已模擬</span>
           </label>
-          <label class="chk-item">
+          <label class="filter-pill">
             <input id="chkExclWinter" type="checkbox" checked />
             <span>排除 [寒] 課程</span>
           </label>
-          <label class="chk-item">
+          <label class="filter-pill">
             <input id="chkHideAdvisor" type="checkbox" checked />
             <span>隱藏導師時間</span>
           </label>
-          <label class="chk-item">
+          <label class="filter-pill">
             <input id="chkExclNoSlots" type="checkbox" />
             <span>排除無節次課</span>
           </label>
@@ -186,13 +226,16 @@
           <div id="enrolledDetailList" class="detail-list"></div>
         </details>
 
-        <details id="detailsOtherClass" class="accordion" style="margin-top:10px;">
+        <details id="detailsOtherClass" class="accordion accordion-divider">
           <summary id="summaryOtherClass">同班級其他未加入課程</summary>
           <div id="otherClassList" class="detail-list"></div>
         </details>
       </section>
     </main>
   </div>
+
+  <!-- 操作提示 Toast -->
+  <div id="toast" class="toast" aria-live="polite"></div>
 
   <script src="./app.js"></script>
 </body>

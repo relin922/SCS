@@ -54,13 +54,12 @@
     prefillWinter: false,
     showWeekend: false,
     skipWinter: true,
-    // 搜尋狀態
     keyword: "",
     filterDept: "",
     filterType: "",
     filterCategory: "",
     selectedDays: [],
-    dayPeriodsMap: {}, // { [day]: number[] }
+    dayPeriodsMap: {},
     onlyNoConflict: false,
     exclCurrent: true,
     exclWinter: true,
@@ -69,9 +68,22 @@
     page: 1,
   };
 
+  let toastTimer = null;
+
   // ============================================================================
   // 工具函式
   // ============================================================================
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show");
+    }, 2400);
+  }
 
   function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -113,6 +125,14 @@
     return GRADE_LABELS[grade] || `${grade}年級`;
   }
 
+  function gradeBadgeClass(grade) {
+    if (grade === 1) return "grade-badge grade-1";
+    if (grade === 2) return "grade-badge grade-2";
+    if (grade === 3) return "grade-badge grade-3";
+    if (grade === 4) return "grade-badge grade-4";
+    return "grade-badge grade-ge";
+  }
+
   function courseBadges(c) {
     const badges = [];
     if (c.isWinter) badges.push("寒");
@@ -143,7 +163,7 @@
       localStorage.setItem(STORAGE_PREFIX + semes, JSON.stringify(payload));
       localStorage.setItem(STORAGE_PREFIX + "last_semes", semes);
     } catch {
-      // 忽略瀏覽器無痕模式配額限制
+      // 忽略無痕模式配額限制
     }
   }
 
@@ -295,7 +315,6 @@
       <div>資料更新：${escapeHtml(state.catalog.fetchedAt)}</div>
     `;
 
-    // 1. 部門篩選（排除通識中心 13）
     const deptSel = document.getElementById("selectDeptFilter");
     const nonGeDepts = facets.departments.filter(([code]) => code !== GE_DEPT_CODE);
     deptSel.innerHTML =
@@ -305,7 +324,6 @@
         .join("");
     deptSel.value = state.selectedDeptFilter;
 
-    // 2. 班級下拉選單（搭配搜尋關鍵字）
     const q = normalizeSearchKey(state.classSearchQuery);
     const classSet = new Set();
     for (const c of courses) {
@@ -326,7 +344,6 @@
       classSel.value = "";
     }
 
-    // 3. 自選必修開關顯示條件
     const hasSelfOpt = facets.types.some((t) => t.includes("自選"));
     document.getElementById("wrapPrefillSelfOpt").style.display = hasSelfOpt ? "inline-flex" : "none";
     document.getElementById("chkPrefillSelfOpt").checked = state.prefillSelfOpt;
@@ -334,7 +351,6 @@
     document.getElementById("chkPrefillWinter").checked = state.prefillWinter;
     document.getElementById("btnResetClass").disabled = !state.selectedClass;
 
-    // 4. 篩選區下拉選單
     const fDept = document.getElementById("filterDept");
     fDept.innerHTML =
       '<option value="">全部開課單位</option>' +
@@ -396,7 +412,7 @@
         return `
           <div class="day-period-row">
             <div class="day-period-header">
-              <span>${DAY_NAMES[d]} 節次（不勾選代表該日不限節次）</span>
+              <span>${DAY_NAMES[d]} 節次（未選代表該日不限節次）</span>
               <button type="button" class="btn-link" data-clear-day="${d}">清除${DAY_NAMES[d]}節次</button>
             </div>
             <div class="period-chip-grid">${chips}</div>
@@ -435,7 +451,6 @@
     const enrCredits = info.enrolledCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
     const simCredits = info.simCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
 
-    // 1. 左側欄摘要與模擬清單
     document.getElementById("enrolledSummary").textContent =
       `目前已選：${info.enrolledCourses.length} 門 / ${formatCredits(enrCredits)} 學分`;
 
@@ -444,7 +459,7 @@
     if (info.simCourses.length === 0) {
       btnClearSim.style.display = "none";
       simContainer.innerHTML =
-        '<div class="hint-text">尚未加入任何模擬課程，請於右側查找課程並點擊「+ 模擬」。</div>';
+        '<div class="empty-sim-hint">尚未加入模擬課程，可在右側課表點選空堂或於下方清單點擊「+ 模擬」。</div>';
     } else {
       btnClearSim.style.display = "inline-block";
       simContainer.innerHTML = info.simCourses
@@ -452,10 +467,10 @@
           (sc) => `
           <div class="sim-item">
             <div>
-              <div class="sim-item-title">${escapeHtml(sc.id)} ${escapeHtml(sc.name)}</div>
-              <div class="sim-item-meta">${formatCredits(sc.credits)} 學分 · ${escapeHtml(sc.timeDisplay)}</div>
+              <div class="sim-item-title">${escapeHtml(sc.name)}</div>
+              <div class="sim-item-meta">${escapeHtml(sc.id)} · ${formatCredits(sc.credits)} 學分 · ${escapeHtml(sc.timeDisplay)}</div>
             </div>
-            <button type="button" class="btn btn-danger-outline" data-rm-sim="${escapeHtml(sc.id)}">✕</button>
+            <button type="button" class="btn btn-danger-outline" data-rm-sim="${escapeHtml(sc.id)}" title="移除此模擬課">✕</button>
           </div>`
         )
         .join("");
@@ -463,16 +478,17 @@
       simContainer.querySelectorAll("button[data-rm-sim]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           const id = e.currentTarget.dataset.rmSim;
+          const target = state.courseMap.get(id);
           state.simIds = state.simIds.filter((x) => x !== id);
           saveUserState(state.activeSemes);
           renderAll();
+          if (target) showToast(`已移除模擬：${target.name}`);
         });
       });
     }
 
-    // 2. 頂部狀態膠囊列
     const conflictClass = info.conflicts.length > 0 ? "pill-red" : "pill-green";
-    const conflictText = info.conflicts.length > 0 ? `衝堂 ${info.conflicts.length} 節` : "無衝堂";
+    const conflictText = info.conflicts.length > 0 ? `⚠️ 衝堂 ${info.conflicts.length} 節` : "✓ 無衝堂";
     document.getElementById("statusBar").innerHTML = `
       <span class="pill pill-neutral">${escapeHtml(state.catalog.semesterLabel)}</span>
       <span class="pill pill-blue">已選 ${info.enrolledCourses.length} 門 / ${formatCredits(enrCredits)} 學分</span>
@@ -481,7 +497,6 @@
       <span class="pill ${conflictClass}">${conflictText}</span>
     `;
 
-    // 3. 衝堂警告橫幅
     const banner = document.getElementById("conflictBanner");
     if (info.conflicts.length > 0) {
       const lines = info.conflicts.slice(0, 5).map((cf) => {
@@ -496,7 +511,6 @@
       banner.innerHTML = "";
     }
 
-    // 4. 週課表
     document.getElementById("chkShowWeekend").checked = state.showWeekend;
     document.getElementById("chkSkipWinter").checked = state.skipWinter;
     document.getElementById("weekendNotice").style.display =
@@ -512,7 +526,7 @@
       for (const d of days) {
         const entries = info.slotMap.get(`${d}-${p}`) || [];
         if (entries.length === 0) {
-          ttHtml += '<td class="stust-cell-empty"></td>';
+          ttHtml += `<td class="stust-cell-empty" data-empty-day="${d}" data-empty-period="${p}" title="點擊篩選 ${DAY_NAMES[d]} 第 ${p} 節課程"></td>`;
           continue;
         }
         const isConflict = entries.length > 1;
@@ -537,9 +551,29 @@
       ttHtml += "</tr>";
     }
     ttHtml += "</tbody></table>";
-    document.getElementById("timetableContainer").innerHTML = ttHtml;
+    const ttContainer = document.getElementById("timetableContainer");
+    ttContainer.innerHTML = ttHtml;
 
-    // 5. 搜尋結果與明細
+    ttContainer.querySelectorAll("td.stust-cell-empty").forEach((cell) => {
+      cell.addEventListener("click", (e) => {
+        const d = Number(e.currentTarget.dataset.emptyDay);
+        const p = Number(e.currentTarget.dataset.emptyPeriod);
+        if (!state.selectedDays.includes(d)) {
+          state.selectedDays.push(d);
+          state.selectedDays.sort((a, b) => a - b);
+        }
+        const curP = new Set(state.dayPeriodsMap[d] || []);
+        curP.add(p);
+        state.dayPeriodsMap[d] = Array.from(curP).sort((a, b) => a - b);
+        state.page = 1;
+        renderDayPeriodUI();
+        renderSearchResults();
+        showToast(`已鎖定空堂：${DAY_NAMES[d]} 第 ${p} 節`);
+        const searchSec = document.getElementById("searchSection");
+        if (searchSec) searchSec.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
     renderSearchResults(info.occupiedKeys);
     renderBottomDetails(info);
   }
@@ -566,7 +600,6 @@
       filtered.push(c);
     }
 
-    // 自動依年級由低到高排列（一年級 -> 二年級 -> 三年級 -> 四年級 -> 通識/不分年級）
     const sorted = sortCoursesByGrade(filtered);
     const total = sorted.length;
     const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -576,14 +609,14 @@
     const pageItems = sorted.slice(startIdx, startIdx + PAGE_SIZE);
 
     document.getElementById("resultCountBar").innerHTML =
-      `符合條件共 <strong>${total.toLocaleString()}</strong> 門課程（已自動依年級由低到高排列）`;
+      `符合條件共 <strong>${total.toLocaleString()}</strong> 門課程`;
 
     const tableWrap = document.getElementById("searchTableContainer");
     const pageBar = document.getElementById("paginationBar");
 
     if (total === 0) {
       tableWrap.innerHTML =
-        '<div style="padding:16px;color:#64748b;text-align:center;">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
+        '<div style="padding:24px;color:#64748b;text-align:center;">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
       pageBar.innerHTML = "";
       return;
     }
@@ -594,17 +627,18 @@
         const nameHtml = isSafeHttpUrl(c.detailUrl)
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
+        const typeCls = c.type && c.type.includes("必修") ? "type-badge type-req" : "type-badge type-opt";
         const btnHtml = alreadyIn
           ? '<span style="font-size:12px;color:#64748b;">已加入</span>'
           : `<button type="button" class="btn btn-primary btn-sm" data-add-sim="${escapeHtml(c.id)}">+ 模擬</button>`;
 
         return `
           <tr>
-            <td><span class="grade-badge">${escapeHtml(formatGradeLabel(c.grade))}</span></td>
-            <td><code>${escapeHtml(c.id)}</code></td>
+            <td><span class="${gradeBadgeClass(c.grade)}">${escapeHtml(formatGradeLabel(c.grade))}</span></td>
+            <td><span class="code-pill">${escapeHtml(c.id)}</span></td>
             <td>${nameHtml}</td>
             <td>${formatCredits(c.credits)}</td>
-            <td>${escapeHtml(c.type)}</td>
+            <td><span class="${typeCls}">${escapeHtml(c.type)}</span></td>
             <td>${escapeHtml(c.category || "—")}</td>
             <td>${escapeHtml(c.department)}</td>
             <td>${escapeHtml(c.className)}</td>
@@ -644,6 +678,8 @@
           state.simIds.push(cid);
           saveUserState(state.activeSemes);
           renderAll();
+          const target = state.courseMap.get(cid);
+          if (target) showToast(`已加入模擬：${target.name}`);
         }
       });
     });
@@ -684,7 +720,7 @@
         const titleHtml = isSafeHttpUrl(c.detailUrl)
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
-        const srcTag = source === "sim" ? '<span class="tag-badge" style="background:#dcfce7;color:#14532d;">模擬</span>' : "";
+        const srcTag = source === "sim" ? '<span class="tag-badge" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">模擬</span>' : "";
         return `
           <div class="detail-row">
             <div>${srcTag} ${titleHtml} ${badges}<div class="sim-item-meta">${escapeHtml(c.id)}</div></div>
@@ -715,7 +751,6 @@
       });
     }
 
-    // 同班級其他未加入課程
     const otherSection = document.getElementById("detailsOtherClass");
     const otherListEl = document.getElementById("otherClassList");
     if (!state.selectedClass) {
@@ -752,7 +787,7 @@
           const confTxt = isConf ? "⚠️ 衝堂" : "✅ 不衝堂";
           return `
             <div class="detail-row">
-              <div><strong>${escapeHtml(c.name)}</strong> <code>${escapeHtml(c.id)}</code><div class="sim-item-meta">${confTxt}</div></div>
+              <div><strong>${escapeHtml(c.name)}</strong> <span class="code-pill">${escapeHtml(c.id)}</span><div class="sim-item-meta">${confTxt}</div></div>
               <div>${escapeHtml(c.teacher || "—")}</div>
               <div>${escapeHtml(c.timeDisplay)}</div>
               <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
@@ -789,7 +824,6 @@
     state.catalog = catalog;
     state.courseMap = new Map(catalog.courses.map((c) => [c.id, c]));
 
-    // 載入該學期 localStorage 或重設預設
     const hasSaved = loadUserState(semesId);
     if (!hasSaved) {
       state.enrolledIds = [];
@@ -800,12 +834,10 @@
       state.prefillAdvisor = true;
       state.prefillWinter = false;
     } else {
-      // 過濾掉已不存在的課號
       state.enrolledIds = state.enrolledIds.filter((id) => state.courseMap.has(id));
       state.simIds = state.simIds.filter((id) => state.courseMap.has(id));
     }
 
-    // 預設有課時自動勾選「只顯示不衝堂」
     state.onlyNoConflict = state.enrolledIds.length > 0 || state.simIds.length > 0;
     document.getElementById("chkOnlyNoConflict").checked = state.onlyNoConflict;
 
@@ -881,6 +913,7 @@
       document.getElementById("chkOnlyNoConflict").checked = state.onlyNoConflict;
       renderSidebarControls();
       renderAll();
+      if (state.selectedClass) showToast(`已預填班級必修：${state.selectedClass}`);
     });
 
     ["chkPrefillSelfOpt", "chkPrefillAdvisor", "chkPrefillWinter"].forEach((id) => {
@@ -896,12 +929,14 @@
     document.getElementById("btnResetClass").addEventListener("click", () => {
       applyClassPrefill();
       renderAll();
+      showToast("已重設為本班必修課表");
     });
 
     document.getElementById("btnClearSim").addEventListener("click", () => {
       state.simIds = [];
       saveUserState(state.activeSemes);
       renderAll();
+      showToast("已清空全部模擬課程");
     });
 
     document.getElementById("chkShowWeekend").addEventListener("change", (e) => {
@@ -968,6 +1003,7 @@
       document.getElementById("filterCategory").value = "";
       renderDayPeriodUI();
       renderSearchResults();
+      showToast("已重設所有搜尋篩選條件");
     });
   }
 
