@@ -46,7 +46,6 @@
     courseMap: new Map(),
     enrolledIds: [],
     simIds: [],
-    selectedDeptFilter: "",
     classSearchQuery: "",
     selectedClass: "",
     prefillSelfOpt: false,
@@ -152,7 +151,6 @@
       const payload = {
         enrolledIds: state.enrolledIds,
         simIds: state.simIds,
-        selectedDeptFilter: state.selectedDeptFilter,
         selectedClass: state.selectedClass,
         prefillSelfOpt: state.prefillSelfOpt,
         prefillAdvisor: state.prefillAdvisor,
@@ -174,7 +172,6 @@
       const saved = JSON.parse(raw);
       state.enrolledIds = Array.isArray(saved.enrolledIds) ? saved.enrolledIds : [];
       state.simIds = Array.isArray(saved.simIds) ? saved.simIds : [];
-      state.selectedDeptFilter = saved.selectedDeptFilter || "";
       state.selectedClass = saved.selectedClass || "";
       state.prefillSelfOpt = Boolean(saved.prefillSelfOpt);
       state.prefillAdvisor = saved.prefillAdvisor !== undefined ? Boolean(saved.prefillAdvisor) : true;
@@ -190,6 +187,32 @@
   // ============================================================================
   // 必修預填與衝堂運算
   // ============================================================================
+
+  function getCreditLimitRule(selectedClass) {
+    const cls = normalizeText(selectedClass || "");
+    if (!cls) {
+      return { max: 25, label: "日間部" };
+    }
+    if (cls.includes("五專")) {
+      const m = cls.match(/([一二三四五])(?:[甲乙丙丁戊己庚辛A-Za-z]|班|$)/);
+      const gradeMap = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5 };
+      const g = m ? gradeMap[m[1]] : null;
+      if (g === 4 || g === 5) {
+        return { max: 28, label: "五專高年級" };
+      }
+      return { max: 32, label: "五專低年級" };
+    }
+    if (cls.includes("在職")) {
+      return { max: 19, label: "在職專班" };
+    }
+    if (cls.startsWith("夜") || cls.includes("進修") || cls.includes("夜間")) {
+      return { max: 21, label: "進修部" };
+    }
+    if (cls.includes("碩") || cls.includes("博")) {
+      return null;
+    }
+    return { max: 25, label: "日間部" };
+  }
 
   function computePrefillIds(courses, selectedClass, includeSelfOpt, includeAdvisor, includeWinter) {
     if (!selectedClass) return [];
@@ -301,7 +324,7 @@
     });
   }
 
-  function findMatchingClass(query, deptFilter = "") {
+  function findMatchingClass(query) {
     if (!state.catalog) return null;
     const q = normalizeSearchKey(query);
     if (!q || q.length < 2) return null;
@@ -309,7 +332,6 @@
     const classSet = new Set();
     for (const c of state.catalog.courses) {
       if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
-      if (deptFilter && c.deptCode !== deptFilter) continue;
       classSet.add(c.className);
     }
     const classes = Array.from(classSet);
@@ -381,20 +403,10 @@
       <div>資料更新：${escapeHtml(state.catalog.fetchedAt)}</div>
     `;
 
-    const deptSel = document.getElementById("selectDeptFilter");
-    const nonGeDepts = facets.departments.filter(([code]) => code !== GE_DEPT_CODE);
-    deptSel.innerHTML =
-      '<option value="">全部單位</option>' +
-      nonGeDepts
-        .map(([code, name]) => `<option value="${escapeHtml(code)}">[${escapeHtml(code)}] ${escapeHtml(name)}</option>`)
-        .join("");
-    deptSel.value = state.selectedDeptFilter;
-
     const q = normalizeSearchKey(state.classSearchQuery);
     const classSet = new Set();
     for (const c of courses) {
       if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
-      if (state.selectedDeptFilter && c.deptCode !== state.selectedDeptFilter) continue;
       if (q && !normalizeSearchKey(c.className).includes(q)) continue;
       classSet.add(c.className);
     }
@@ -553,6 +565,12 @@
       });
     }
 
+    const totalCredits = enrCredits + simCredits;
+    const creditRule = getCreditLimitRule(state.selectedClass);
+    const overCreditPill =
+      creditRule && totalCredits > creditRule.max
+        ? `<span class="pill pill-amber" title="依南臺科技大學學生選課要點第四點，${escapeHtml(creditRule.label)}每學期不得多於 ${creditRule.max} 學分">⚠️ 超修警告：${formatCredits(totalCredits)} / 上限 ${creditRule.max} 學分（${escapeHtml(creditRule.label)}）</span>`
+        : "";
     const conflictClass = info.conflicts.length > 0 ? "pill-red" : "pill-green";
     const conflictText = info.conflicts.length > 0 ? `⚠️ 衝堂 ${info.conflicts.length} 節` : "✓ 無衝堂";
     document.getElementById("statusBar").innerHTML = `
@@ -561,6 +579,7 @@
       <span class="pill pill-green">模擬 +${info.simCourses.length} 門 / +${formatCredits(simCredits)} 學分</span>
       <span class="pill pill-neutral">佔用 ${info.occupiedKeys.size} 節</span>
       <span class="pill ${conflictClass}">${conflictText}</span>
+      ${overCreditPill}
     `;
 
     const banner = document.getElementById("conflictBanner");
@@ -879,7 +898,6 @@
     if (!hasSaved) {
       state.enrolledIds = [];
       state.simIds = [];
-      state.selectedDeptFilter = "";
       state.selectedClass = "";
       state.prefillSelfOpt = false;
       state.prefillAdvisor = true;
@@ -944,17 +962,9 @@
       await loadSemesterCatalog(e.target.value);
     });
 
-    document.getElementById("selectDeptFilter").addEventListener("change", (e) => {
-      state.selectedDeptFilter = e.target.value;
-      state.selectedClass = "";
-      applyClassPrefill();
-      renderSidebarControls();
-      renderAll();
-    });
-
     document.getElementById("inputClassSearch").addEventListener("input", (e) => {
       state.classSearchQuery = e.target.value;
-      const matched = findMatchingClass(state.classSearchQuery, state.selectedDeptFilter);
+      const matched = findMatchingClass(state.classSearchQuery);
       if (matched && matched !== state.selectedClass) {
         selectClassAutomatically(matched);
       } else {

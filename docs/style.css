@@ -471,6 +471,12 @@ body {
   border: 1px solid #fecaca;
 }
 
+.pill-amber {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
 .conflict-banner {
   background: #fef2f2;
   border: 1px solid #fecaca;
