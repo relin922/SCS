@@ -2,7 +2,7 @@ name: 更新南臺開課總表並部署至 GitHub Pages
 
 on:
   schedule:
-    # 每天台灣時間中午 12:00（UTC 04:00）自動更新總表
+    # 每天台灣時間中午 12:00（UTC 04:00）自動檢查並更新總表
     - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
@@ -14,6 +14,11 @@ on:
         description: "未指定學期時抓取最新幾個學期（預設 2）"
         required: false
         default: "2"
+      force:
+        description: "強制覆寫 JSON（即使課程資料無異動也更新時間戳）"
+        type: boolean
+        required: false
+        default: false
   push:
     branches:
       - main
@@ -34,33 +39,56 @@ jobs:
       - name: 檢出程式碼
         uses: actions/checkout@v4
 
+      - name: 判斷本次是否需要執行爬蟲
+        id: should_scrape
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ ! -f "docs/data/index.json" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git show --name-only --format="" HEAD 2>/dev/null | grep -qE '^scraper/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 設定 Python 3.12
+        if: steps.should_scrape.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: 安裝爬蟲套件
+        if: steps.should_scrape.outputs.run == 'true'
         run: python -m pip install -r scraper/requirements.txt
 
       - name: 執行爬蟲單元測試
+        if: steps.should_scrape.outputs.run == 'true'
         run: |
           cd scraper
           python -m unittest test_scrape.py -v
 
       - name: 爬取南臺科大最新開課總表
+        if: steps.should_scrape.outputs.run == 'true'
         env:
           INPUT_SEMES: ${{ github.event.inputs.semes }}
           INPUT_COUNT: ${{ github.event.inputs.count }}
+          INPUT_FORCE: ${{ github.event.inputs.force }}
         run: |
+          FORCE_FLAG=""
+          if [ "$INPUT_FORCE" = "true" ]; then
+            FORCE_FLAG="--force"
+          fi
           if [ -n "$INPUT_SEMES" ]; then
-            python scraper/scrape.py --out-dir docs/data --semes "$INPUT_SEMES"
+            python scraper/scrape.py --out-dir docs/data --semes "$INPUT_SEMES" $FORCE_FLAG
           else
             CNT="${INPUT_COUNT:-2}"
-            python scraper/scrape.py --out-dir docs/data --count "$CNT"
+            python scraper/scrape.py --out-dir docs/data --count "$CNT" $FORCE_FLAG
           fi
 
       - name: 提交更新後的總表 JSON
+        if: steps.should_scrape.outputs.run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
