@@ -634,7 +634,7 @@
           continue;
         }
         const isConflict = entries.length > 1;
-        ttHtml += `<td${isConflict ? ' style="background:#fef2f2;"' : ""}>`;
+        ttHtml += `<td${isConflict ? ' class="stust-cell-conflict"' : ""}>`;
         for (const item of entries) {
           const c = item.course;
           const cls = isConflict
@@ -721,7 +721,7 @@
 
     if (total === 0) {
       tableWrap.innerHTML =
-        '<div style="padding:24px;color:#64748b;text-align:center;">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
+        '<div class="empty-result-box">查無符合條件的課程，請放寬篩選條件或調整關鍵字。</div>';
       if (pageBarTop) pageBarTop.innerHTML = "";
       if (pageBar) pageBar.innerHTML = "";
       return;
@@ -735,7 +735,7 @@
           : `<strong>${escapeHtml(c.name)}</strong>`;
         const typeCls = c.type && c.type.includes("必修") ? "type-badge type-req" : "type-badge type-opt";
         const btnHtml = alreadyIn
-          ? '<span style="font-size:12px;color:#64748b;">已加入</span>'
+          ? '<span class="already-in-text">已加入</span>'
           : `<button type="button" class="btn btn-primary btn-sm" data-add-sim="${escapeHtml(c.id)}">+ 模擬</button>`;
 
         return `
@@ -809,7 +809,7 @@
         const titleHtml = isSafeHttpUrl(c.detailUrl)
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
-        const srcTag = source === "sim" ? '<span class="tag-badge" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">模擬</span>' : "";
+        const srcTag = source === "sim" ? '<span class="tag-badge tag-sim">模擬</span>' : "";
         return `
           <div class="detail-row">
             <div>${srcTag} ${titleHtml} ${badges}<div class="sim-item-meta">${escapeHtml(c.id)}</div></div>
@@ -935,6 +935,7 @@
   }
 
   async function bootstrap() {
+    initThemeController();
     bindEvents();
 
     try {
@@ -969,6 +970,65 @@
         請確認已在 GitHub 倉庫啟用 GitHub Actions 執行爬蟲工作流，或先於本機執行 <code>python scraper/scrape.py</code> 產生 <code>docs/data/</code> 資料。
       `;
       setStatusBarHtml('<span class="pill pill-red">尚未載入資料</span>');
+    }
+  }
+
+  const THEME_STORAGE_KEY = "stust_theme_v1";
+  const themeMediaQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function getThemePreference() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    } catch {
+      // ignore
+    }
+    return "system";
+  }
+
+  function applyTheme(pref) {
+    const validPref = pref === "light" || pref === "dark" ? pref : "system";
+    const isDark = validPref === "dark" || (validPref === "system" && Boolean(themeMediaQuery && themeMediaQuery.matches));
+    const resolved = isDark ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+    document.documentElement.style.colorScheme = resolved;
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, validPref);
+    } catch {
+      // ignore
+    }
+
+    document.querySelectorAll(".theme-btn[data-theme-pref]").forEach((btn) => {
+      const active = btn.dataset.themePref === validPref;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function initThemeController() {
+    applyTheme(getThemePreference());
+
+    document.querySelectorAll(".theme-btn[data-theme-pref]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const pref = e.currentTarget.dataset.themePref;
+        applyTheme(pref);
+        const label = pref === "dark" ? "深色模式" : pref === "light" ? "淺色模式" : "跟隨系統設定";
+        showToast(`已切換為${label}`);
+      });
+    });
+
+    if (themeMediaQuery) {
+      const onSystemThemeChange = () => {
+        if (getThemePreference() === "system") {
+          applyTheme("system");
+        }
+      };
+      if (typeof themeMediaQuery.addEventListener === "function") {
+        themeMediaQuery.addEventListener("change", onSystemThemeChange);
+      } else if (typeof themeMediaQuery.addListener === "function") {
+        themeMediaQuery.addListener(onSystemThemeChange);
+      }
     }
   }
 

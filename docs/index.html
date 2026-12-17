@@ -8,6 +8,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem("stust_theme_v1") || "system";
+        var isDark = pref === "dark" || (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var resolved = isDark ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.style.colorScheme = resolved;
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="app-shell">
@@ -220,6 +231,18 @@
           <div id="otherClassList" class="detail-list"></div>
         </details>
       </section>
+      <!-- 頁尾：外觀模式切換 -->
+      <footer class="site-footer">
+        <div class="footer-note">南臺科技大學選課排課分析工具</div>
+        <div class="theme-switcher" role="group" aria-label="外觀模式切換">
+          <span class="theme-label">外觀模式</span>
+          <div class="theme-seg">
+            <button type="button" class="theme-btn" data-theme-pref="system">跟隨系統</button>
+            <button type="button" class="theme-btn" data-theme-pref="light">淺色</button>
+            <button type="button" class="theme-btn" data-theme-pref="dark">深色</button>
+          </div>
+        </div>
+      </footer>
     </main>
   </div>
 
