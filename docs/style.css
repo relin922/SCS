@@ -1369,3 +1369,16 @@ body {
     justify-content: center;
   }
 }
+
+/* 翻頁自動捲動定位時預留頂部黏性狀態列高度 */
+#searchTableContainer,
+#searchTableContainer tbody tr {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 960px) {
+  #searchTableContainer,
+  #searchTableContainer tbody tr {
+    scroll-margin-top: 88px;
+  }
+}

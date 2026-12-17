@@ -363,6 +363,15 @@
     return true;
   }
 
+  function scrollToTableTop() {
+    const target =
+      document.querySelector("#searchTableContainer tbody tr") ||
+      document.getElementById("searchTableContainer");
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   function renderPaginationControls(container, total, totalPages, startIdx) {
     if (!container) return;
     if (total === 0) {
@@ -383,6 +392,7 @@
         if (state.page > 1) {
           state.page -= 1;
           renderSearchResults();
+          scrollToTableTop();
         }
       });
     }
@@ -391,6 +401,7 @@
         if (state.page < totalPages) {
           state.page += 1;
           renderSearchResults();
+          scrollToTableTop();
         }
       });
     }
