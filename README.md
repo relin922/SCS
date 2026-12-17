@@ -3,7 +3,7 @@
 
 因為我覺得現成的選課軟體跟學校的選課軟體爛的要死，所以打算開發一個可以排除現有選課去顯示不衝堂的課程  
 如果不想看我廢話可以直接點底下的網址  
-https://relin922.github.io/stustclassschedule/  
+https://relin922.github.io/SCS/
 那接下來我要開始講廢話了  
 
 ---
