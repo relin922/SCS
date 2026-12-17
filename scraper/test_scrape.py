@@ -1,6 +1,7 @@
 import unittest
 from scrape import (
     GE_DEPT_CODE,
+    catalog_content_equal,
     format_slots,
     normalize_search_key,
     normalize_text,
@@ -48,6 +49,19 @@ class TestScraper(unittest.TestCase):
     def test_parse_credits(self):
         self.assertEqual(parse_credits("2.0"), 2)
         self.assertEqual(parse_credits("1.5"), 1.5)
+
+    def test_catalog_content_equal(self):
+        base = {
+            "semester": "115-1",
+            "semesterLabel": "115學年 上學期",
+            "fetchedAt": "2026-12-17 12:00:00 (UTC+8)",
+            "facets": {"types": ["必修"], "categories": [], "departments": [["02", "電機系"]]},
+            "courses": [{"id": "01D12R13", "name": "中文閱讀與表達(一)"}],
+        }
+        same_diff_time = dict(base, fetchedAt="2026-12-18 12:00:00 (UTC+8)")
+        diff_courses = dict(base, courses=[{"id": "01D12R13", "name": "中文閱讀與表達(二)"}])
+        self.assertTrue(catalog_content_equal(base, same_diff_time))
+        self.assertFalse(catalog_content_equal(base, diff_courses))
 
 
 if __name__ == "__main__":

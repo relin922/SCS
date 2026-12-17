@@ -491,6 +491,16 @@ def scrape_one_semester(
     }
 
 
+def catalog_content_equal(old_cat: dict[str, Any], new_cat: dict[str, Any]) -> bool:
+    """比對兩份學期總表的實質內容是否完全相同（忽略 fetchedAt）。"""
+    return (
+        old_cat.get("semester") == new_cat.get("semester")
+        and old_cat.get("semesterLabel") == new_cat.get("semesterLabel")
+        and old_cat.get("facets") == new_cat.get("facets")
+        and old_cat.get("courses") == new_cat.get("courses")
+    )
+
+
 def write_json_atomic(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
@@ -507,6 +517,7 @@ def main() -> None:
     parser.add_argument("--semes", default="", help="指定單一學期代碼（如 115-1），留空則抓最新 N 個學期")
     parser.add_argument("--count", type=int, default=2, help="未指定 --semes 時抓取前 N 個有效學期（預設 2）")
     parser.add_argument("--delay", type=float, default=0.3, help="請求間隔秒數（預設 0.3）")
+    parser.add_argument("--force", action="store_true", help="即使資料無異動也強制覆寫 JSON 時間戳")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
@@ -547,6 +558,7 @@ def main() -> None:
             pass
 
     succeeded_count = 0
+    changed_count = 0
     for semes_val, semes_label in targets:
         try:
             catalog = scrape_one_semester(
@@ -556,15 +568,29 @@ def main() -> None:
                 semes_label=semes_label,
                 delay=args.delay,
             )
-            write_json_atomic(out_dir / f"{semes_val}.json", catalog)
-            existing_metas[semes_val] = {
-                "id": semes_val,
-                "label": semes_label,
-                "count": len(catalog["courses"]),
-                "fetchedAt": catalog["fetchedAt"],
-            }
+            semes_path = out_dir / f"{semes_val}.json"
+            is_unchanged = False
+            if not args.force and semes_path.exists():
+                try:
+                    old_cat = json.loads(semes_path.read_text(encoding="utf-8"))
+                    if catalog_content_equal(old_cat, catalog):
+                        is_unchanged = True
+                except Exception:
+                    pass
+
+            if is_unchanged:
+                print(f"==> {semes_label}：課程資料無異動，保留既有檔案")
+            else:
+                write_json_atomic(semes_path, catalog)
+                existing_metas[semes_val] = {
+                    "id": semes_val,
+                    "label": semes_label,
+                    "count": len(catalog["courses"]),
+                    "fetchedAt": catalog["fetchedAt"],
+                }
+                changed_count += 1
+                print(f"==> 已更新 {semes_label}：共 {len(catalog['courses'])} 門課程")
             succeeded_count += 1
-            print(f"==> 完成 {semes_label}：共 {len(catalog['courses'])} 門課程")
         except Exception as exc:
             print(f"[警告] 抓取學期 {semes_val} 失敗，已略過：{exc}")
 
@@ -578,13 +604,16 @@ def main() -> None:
         key=lambda item: (order_map.get(item["id"], 999), item["id"]),
     )
 
-    index_data = {
-        "updatedAt": now_taipei_str(),
-        "defaultSemester": sorted_semesters[0]["id"],
-        "semesters": sorted_semesters,
-    }
-    write_json_atomic(index_path, index_data)
-    print(f"==> 已寫入索引檔：{index_path}（共 {len(sorted_semesters)} 個學期）")
+    if changed_count > 0 or not index_path.exists() or args.force:
+        index_data = {
+            "updatedAt": now_taipei_str(),
+            "defaultSemester": sorted_semesters[0]["id"],
+            "semesters": sorted_semesters,
+        }
+        write_json_atomic(index_path, index_data)
+        print(f"==> 已寫入索引檔：{index_path}（共 {len(sorted_semesters)} 個學期）")
+    else:
+        print("==> 所有學期資料皆無異動，略過寫入 index.json")
 
 
 if __name__ == "__main__":
