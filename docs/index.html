@@ -11,14 +11,13 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 手機版頂部切換列 -->
+    <!-- 手機版頂部切換列（直接顯示狀態膠囊與選單按鈕） -->
     <div class="mobile-topbar">
-      <div class="mobile-brand">
-        <span class="brand-badge">STUST</span>
-        <span>南臺排課分析工具</span>
+      <div id="mobileStatusBar" class="mobile-status-bar">
+        <span class="pill pill-neutral">載入總表中...</span>
       </div>
       <button id="btnToggleSidebar" class="mobile-sidebar-btn" type="button">
-        ☰ 班級與模擬清單
+        ☰ 班級/模擬
       </button>
     </div>
 

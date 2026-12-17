@@ -84,6 +84,13 @@
     }, 2400);
   }
 
+  function setStatusBarHtml(htmlStr) {
+    const desktopBar = document.getElementById("statusBar");
+    const mobileBar = document.getElementById("mobileStatusBar");
+    if (desktopBar) desktopBar.innerHTML = htmlStr;
+    if (mobileBar) mobileBar.innerHTML = htmlStr;
+  }
+
   function escapeHtml(str) {
     if (str === null || str === undefined) return "";
     return String(str)
@@ -573,7 +580,7 @@
         : "";
     const conflictClass = info.conflicts.length > 0 ? "pill-red" : "pill-green";
     const conflictText = info.conflicts.length > 0 ? `⚠️ 衝堂 ${info.conflicts.length} 節` : "✓ 無衝堂";
-    document.getElementById("statusBar").innerHTML = `
+    const statusHtml = `
       <span class="pill pill-neutral">${escapeHtml(state.catalog.semesterLabel)}</span>
       <span class="pill pill-blue">已選 ${info.enrolledCourses.length} 門 / ${formatCredits(enrCredits)} 學分</span>
       <span class="pill pill-green">模擬 +${info.simCourses.length} 門 / +${formatCredits(simCredits)} 學分</span>
@@ -581,6 +588,7 @@
       <span class="pill ${conflictClass}">${conflictText}</span>
       ${overCreditPill}
     `;
+    setStatusBarHtml(statusHtml);
 
     const banner = document.getElementById("conflictBanner");
     if (info.conflicts.length > 0) {
@@ -721,17 +729,17 @@
 
         return `
           <tr>
-            <td><span class="${gradeBadgeClass(c.grade)}">${escapeHtml(formatGradeLabel(c.grade))}</span></td>
-            <td><span class="code-pill">${escapeHtml(c.id)}</span></td>
-            <td>${nameHtml}</td>
-            <td>${formatCredits(c.credits)}</td>
-            <td><span class="${typeCls}">${escapeHtml(c.type)}</span></td>
-            <td>${escapeHtml(c.category || "—")}</td>
-            <td>${escapeHtml(c.department)}</td>
-            <td>${escapeHtml(c.className)}</td>
-            <td>${escapeHtml(c.teacher || "—")}</td>
-            <td>${escapeHtml(c.timeDisplay)}</td>
-            <td>${btnHtml}</td>
+            <td class="col-grade" data-label="年級"><span class="${gradeBadgeClass(c.grade)}">${escapeHtml(formatGradeLabel(c.grade))}</span></td>
+            <td class="col-id" data-label="課號"><span class="code-pill">${escapeHtml(c.id)}</span></td>
+            <td class="col-name" data-label="課程">${nameHtml}</td>
+            <td class="col-credits" data-label="學分">${formatCredits(c.credits)}</td>
+            <td class="col-type" data-label="修別"><span class="${typeCls}">${escapeHtml(c.type)}</span></td>
+            <td class="col-cat" data-label="通識領域">${escapeHtml(c.category || "—")}</td>
+            <td class="col-dept" data-label="開課單位">${escapeHtml(c.department)}</td>
+            <td class="col-class" data-label="班級">${escapeHtml(c.className)}</td>
+            <td class="col-teacher" data-label="教師">${escapeHtml(c.teacher || "—")}</td>
+            <td class="col-time" data-label="時間">${escapeHtml(c.timeDisplay)}</td>
+            <td class="col-action" data-label="操作">${btnHtml}</td>
           </tr>
         `;
       })
@@ -949,7 +957,7 @@
         <strong>尚無課程總表資料</strong>：${escapeHtml(err.message)}<br />
         請確認已在 GitHub 倉庫啟用 GitHub Actions 執行爬蟲工作流，或先於本機執行 <code>python scraper/scrape.py</code> 產生 <code>docs/data/</code> 資料。
       `;
-      document.getElementById("statusBar").innerHTML = '<span class="pill pill-red">尚未載入資料</span>';
+      setStatusBarHtml('<span class="pill pill-red">尚未載入資料</span>');
     }
   }
 

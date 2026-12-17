@@ -1144,32 +1144,43 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 14px;
-    background: var(--surface);
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(248, 250, 252, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
     z-index: 30;
   }
 
-  .mobile-brand {
+  .mobile-status-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    font-size: 14px;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mobile-status-bar .pill {
+    padding: 3px 8px;
+    font-size: 11px;
   }
 
   .mobile-sidebar-btn {
-    padding: 6px 12px;
+    flex-shrink: 0;
+    padding: 7px 11px;
     background: var(--primary-soft);
     color: var(--primary);
     border: 1px solid #c7d2fe;
     border-radius: 8px;
     font-family: inherit;
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .sidebar {
@@ -1184,13 +1195,12 @@ body {
   }
 
   .main-content {
-    padding: 0 12px 36px 12px;
+    padding: 12px 12px 36px 12px;
   }
 
+  /* 手機版 status-bar 已移至 mobile-topbar，主內容區不重複顯示 */
   .status-bar-wrap {
-    position: static;
-    margin: 0 -12px;
-    padding: 10px 12px;
+    display: none;
   }
 
   .filter-grid {
@@ -1199,5 +1209,163 @@ body {
 
   .detail-row {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: 14px 12px;
+  }
+
+  /* 週課表手機版：固定左側節次欄，橫向滑動更順手 */
+  .tt-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .stust-tt {
+    min-width: 540px;
+    font-size: 11px;
+  }
+
+  .stust-tt .p-col {
+    width: 62px;
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  .stust-tt thead th.p-col {
+    z-index: 3;
+  }
+
+  .stust-tt th,
+  .stust-tt td {
+    padding: 4px;
+  }
+
+  .stust-cell-empty {
+    height: 44px;
+  }
+
+  .stust-card {
+    padding: 4px 5px;
+  }
+
+  .stust-cname {
+    font-size: 11px;
+  }
+
+  .stust-cmeta {
+    font-size: 10px;
+  }
+
+  /* 搜尋結果表格：手機版轉為卡片式排版 */
+  .table-wrap {
+    overflow-x: visible;
+    border: none;
+    background: transparent;
+  }
+
+  .res-table,
+  .res-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .res-table thead {
+    display: none;
+  }
+
+  .res-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .res-table tbody tr:hover {
+    background: var(--surface);
+  }
+
+  .res-table td {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border-bottom: none;
+    font-size: 12.5px;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .res-table td::before {
+    content: attr(data-label) "：";
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .res-table td.col-name {
+    grid-column: 1 / -1;
+    order: 1;
+    font-size: 14.5px;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  .res-table td.col-name::before,
+  .res-table td.col-grade::before,
+  .res-table td.col-type::before,
+  .res-table td.col-action::before {
+    display: none;
+  }
+
+  .res-table td.col-grade { order: 2; }
+  .res-table td.col-type { order: 3; justify-content: flex-end; }
+  .res-table td.col-id { order: 4; }
+  .res-table td.col-credits { order: 5; justify-content: flex-end; }
+  .res-table td.col-credits::after { content: " 學分"; font-size: 11.5px; color: var(--muted); }
+  .res-table td.col-dept { order: 6; }
+  .res-table td.col-class { order: 7; }
+  .res-table td.col-teacher { order: 8; }
+  .res-table td.col-cat { order: 9; }
+  .res-table td.col-time {
+    grid-column: 1 / -1;
+    order: 10;
+    background: var(--surface-subtle);
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .res-table td.col-action {
+    grid-column: 1 / -1;
+    order: 11;
+    margin-top: 4px;
+  }
+
+  .res-table td.col-action .btn {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .pagination-bar > div {
+    justify-content: center;
   }
 }
