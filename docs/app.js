@@ -254,13 +254,16 @@
     return { max: 25, label: "日間部" };
   }
 
+  function isRequiredType(typeStr) {
+    return Boolean(typeStr && (typeStr.includes("必修") || typeStr.includes("管制")));
+  }
+
   function computePrefillIds(courses, selectedClass, includeSelfOpt, includeAdvisor, includeWinter) {
     if (!selectedClass) return [];
     const res = [];
     for (const c of courses) {
-      if (c.deptCode === GE_DEPT_CODE) continue;
       if (c.className !== selectedClass) continue;
-      if (!c.type || !c.type.includes("必修")) continue;
+      if (!isRequiredType(c.type)) continue;
       if (c.type.includes("自選") && !includeSelfOpt) continue;
       if (c.isAdvisor && !includeAdvisor) continue;
       if (c.isWinter && !includeWinter) continue;
@@ -1624,7 +1627,7 @@
         const nameHtml = isSafeHttpUrl(c.detailUrl)
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
-        const typeCls = c.type && c.type.includes("必修") ? "type-badge type-req" : "type-badge type-opt";
+        const typeCls = isRequiredType(c.type) ? "type-badge type-req" : "type-badge type-opt";
         const btnHtml = alreadyIn
           ? '<span class="already-in-text">已加入</span>'
           : `<button type="button" class="btn btn-primary btn-sm" data-add-sim="${escapeHtml(c.id)}">+ 模擬</button>`;
@@ -1759,14 +1762,13 @@
     const others = state.catalog.courses
       .filter(
         (c) =>
-          c.deptCode !== GE_DEPT_CODE &&
           c.className === state.selectedClass &&
           !enrSet.has(c.id) &&
           !simSet.has(c.id)
       )
       .sort((a, b) => {
-        const ra = a.type && a.type.includes("必修") ? 0 : 1;
-        const rb = b.type && b.type.includes("必修") ? 0 : 1;
+        const ra = isRequiredType(a.type) ? 0 : 1;
+        const rb = isRequiredType(b.type) ? 0 : 1;
         return ra - rb || String(a.id).localeCompare(String(b.id));
       });
 
