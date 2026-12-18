@@ -786,16 +786,42 @@
     );
   }
 
+  function isNonAcademicDeptName(deptName) {
+    const d = normalizeText(deptName || "");
+    if (!d) return false;
+    if (d.includes("系") || d.includes("研究所") || d.includes("碩士") || d.includes("博士")) {
+      return false;
+    }
+    return (
+      d.includes("中心") ||
+      d.includes("體育") ||
+      d.includes("軍訓") ||
+      d.includes("通識") ||
+      d.includes("共同") ||
+      d.includes("語文") ||
+      d.includes("雙語") ||
+      d.includes("全人") ||
+      d.includes("博雅") ||
+      d.includes("學務") ||
+      d.includes("教務") ||
+      d.includes("學程")
+    );
+  }
+
   function inferHomeDeptCode() {
     if (gradRules.homeDeptCode) return gradRules.homeDeptCode;
     const tryClass = (cls, cat) => {
       if (!cls || !cat) return "";
+      let fallbackDept = "";
       for (const c of cat.courses) {
-        if (c.deptCode !== GE_DEPT_CODE && c.className === cls && c.deptCode) {
+        if (c.deptCode === GE_DEPT_CODE || !c.deptCode) continue;
+        if (!isCourseForClass(c, cls)) continue;
+        if (!isNonAcademicDeptName(c.department)) {
           return c.deptCode;
         }
+        if (!fallbackDept) fallbackDept = c.deptCode;
       }
-      return "";
+      return fallbackDept;
     };
     const fromActive = tryClass(state.selectedClass, state.catalog);
     if (fromActive) return fromActive;
@@ -810,44 +836,50 @@
     return "";
   }
 
-  function classifyCourseForGrad(c, homeDept) {
+  function classifyCourseForGrad(c, homeDept, semSelectedClass = "") {
     const credits = Number(c.credits || 0);
     const nameNorm = normalizeText(c.name || "");
     const typeStr = c.type || "";
     const isMicro = nameNorm.includes("◎");
     const isGe = c.deptCode === GE_DEPT_CODE;
+    const isNonAcademic = isNonAcademicDeptName(c.department);
+    const isForOwnClass = Boolean(semSelectedClass && isCourseForClass(c, semSelectedClass));
 
     if (isGe) {
       const cat = c.category || "";
       if (nameNorm.includes("大學定錨")) {
-        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro };
+        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro, countsOutDept: false };
       }
       if (cat.includes("人文藝術")) {
-        return { bucket: "geArts", bucketLabel: "分類通識・人文藝術", credits, isMicro };
+        return { bucket: "geArts", bucketLabel: "分類通識・人文藝術", credits, isMicro, countsOutDept: false };
       }
       if (cat.includes("社會科學")) {
-        return { bucket: "geSocial", bucketLabel: "分類通識・社會科學", credits, isMicro };
+        return { bucket: "geSocial", bucketLabel: "分類通識・社會科學", credits, isMicro, countsOutDept: false };
       }
       if (cat.includes("綜合實踐")) {
-        return { bucket: "gePractice", bucketLabel: "分類通識・綜合實踐", credits, isMicro };
+        return { bucket: "gePractice", bucketLabel: "分類通識・綜合實踐", credits, isMicro, countsOutDept: false };
       }
-      return { bucket: "geBasic", bucketLabel: "基礎通識", credits, isMicro };
+      return { bucket: "geBasic", bucketLabel: "基礎通識", credits, isMicro, countsOutDept: false };
     }
 
-    if (typeStr.includes("必修")) {
+    if (isRequiredType(typeStr)) {
       if (nameNorm.includes("大學定錨")) {
-        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro };
+        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro, countsOutDept: false };
       }
-      if (!homeDept || c.deptCode === homeDept) {
-        return { bucket: "majorReq", bucketLabel: "專業必修", credits, isMicro };
+      if (!homeDept || c.deptCode === homeDept || isForOwnClass || isNonAcademic) {
+        const label = isForOwnClass && homeDept && c.deptCode !== homeDept ? "本班支援/管制必修" : "專業必修";
+        return { bucket: "majorReq", bucketLabel: label, credits, isMicro, countsOutDept: false };
       }
-      return { bucket: "outDeptOpt", bucketLabel: "外系課程（計入外系選修）", credits, isMicro };
+      return { bucket: "outDeptOpt", bucketLabel: "外系課程（計入外系選修）", credits, isMicro, countsOutDept: false };
     }
 
     if (!homeDept || c.deptCode === homeDept) {
-      return { bucket: "inDeptOpt", bucketLabel: "本系選修", credits, isMicro };
+      return { bucket: "inDeptOpt", bucketLabel: "本系選修", credits, isMicro, countsOutDept: false };
     }
-    return { bucket: "outDeptOpt", bucketLabel: "外系選修", credits, isMicro };
+    if (isNonAcademic) {
+      return { bucket: "inDeptOpt", bucketLabel: "共同/中心選修（不計外系門檻）", credits, isMicro, countsOutDept: false };
+    }
+    return { bucket: "outDeptOpt", bucketLabel: "外系選修", credits, isMicro, countsOutDept: true };
   }
 
   function evaluateGraduation() {
@@ -869,6 +901,7 @@
     const passedSum = makeEmptyBucket();
     const pendingSum = makeEmptyBucket();
     const microCourses = [];
+    const outDeptCourseNames = [];
     const semesterRecords = [];
     let failedCount = 0;
 
@@ -890,7 +923,7 @@
         const c = cMap.get(cid);
         if (!c) continue;
         const status = getCourseStatus(cid, saved.courseStatuses);
-        const clsInfo = classifyCourseForGrad(c, homeDept);
+        const clsInfo = classifyCourseForGrad(c, homeDept, saved.selectedClass);
 
         semCourses.push({
           course: c,
@@ -910,8 +943,11 @@
 
         const targetSum = status === "pending" ? pendingSum : passedSum;
         targetSum[clsInfo.bucket] += clsInfo.credits;
-        if (clsInfo.bucket === "outDeptOpt" && clsInfo.credits > 0) {
+        if (clsInfo.countsOutDept && clsInfo.credits > 0) {
           targetSum.outDeptCount += 1;
+          if (status !== "pending") {
+            outDeptCourseNames.push(c.name);
+          }
         }
         if (clsInfo.isMicro) {
           microCourses.push({ ...c, semLabel: sem.label, status });
@@ -1024,6 +1060,7 @@
       crossOk,
       projectedCrossOk,
       microCourses,
+      outDeptCourseNames,
       semesterRecords,
       alerts,
     };
@@ -1163,7 +1200,7 @@
           <strong>${gradRules.hasCrossProgram ? "已修畢學程" : `${p.totalOutDeptCount} 門`}</strong>
           <span>${gradRules.hasCrossProgram ? "" : `/ 至少 ${gradRules.minOutDeptCount} 門外系選修`}</span>
         </div>
-        <div class="grad-tile-sub">已修課表含 ◎ 數位科技微學程：${res.microCourses.length} 門</div>
+        <div class="grad-tile-sub">${res.outDeptCourseNames.length > 0 ? `計入外系選修：${res.outDeptCourseNames.map((n) => escapeHtml(n)).join("、")}｜` : ""}含 ◎ 數位科技微學程：${res.microCourses.length} 門</div>
       </div>
     `;
 
