@@ -16,9 +16,9 @@ on:
         required: false
         default: ""
       count:
-        description: "未指定學期時抓取最新幾個學期（預設 8）"
+        description: "未指定學期時抓取最新幾個學期（預設 10）"
         required: false
-        default: "8"
+        default: "10"
       force:
         description: "強制覆寫 JSON（即使課程資料無異動也更新時間戳）"
         type: boolean
