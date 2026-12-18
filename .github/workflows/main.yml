@@ -12,7 +12,7 @@ on:
         required: false
         default: false
       semes:
-        description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 8 個學期）"
+        description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 10 個學期）"
         required: false
         default: ""
       count:
