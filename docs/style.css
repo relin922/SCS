@@ -28,7 +28,6 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -4px rgba(15, 23, 42, 0.05);
 }
 
@@ -200,7 +199,6 @@ body {
 
 .input-control {
   width: 100%;
-  min-height: 36px;
   padding: 8px 11px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -405,12 +403,6 @@ body {
   transform: translateX(2px);
 }
 
-.sim-item-title,
-.sim-item > div:first-child {
-  min-width: 0;
-  word-break: break-word;
-}
-
 .sim-item-title {
   font-size: 12.5px;
   font-weight: 700;
@@ -422,15 +414,6 @@ body {
   font-size: 11px;
   color: var(--muted);
   margin-top: 2px;
-}
-
-.sim-rm-btn {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  border-radius: 7px;
 }
 
 /* ================= 主內容區 ================= */
@@ -574,7 +557,7 @@ body {
 .tt-title-group {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
 }
 
@@ -593,7 +576,6 @@ body {
 .tt-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
 }
 
@@ -602,14 +584,12 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
   padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
   color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
@@ -753,11 +733,6 @@ body {
   position: relative;
 }
 
-.stust-cell-empty:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .stust-cell-empty:hover {
     background: #f5f7ff;
@@ -878,14 +853,12 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
   padding: 6px 13px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: #fff;
   font-size: 12.5px;
   font-weight: 500;
-  line-height: 1.2;
   color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
@@ -942,13 +915,11 @@ body {
 .period-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
   padding: 4px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   font-size: 11.5px;
   font-weight: 500;
-  line-height: 1.2;
   color: var(--text-secondary);
   cursor: pointer;
   background: var(--surface-subtle);
@@ -1091,12 +1062,6 @@ body {
   margin-top: 0;
 }
 
-.pagination-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* ================= 折疊明細 ================= */
 .accordion summary {
   cursor: pointer;
@@ -1108,7 +1073,6 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
 }
 
 .accordion summary::after {
@@ -1145,14 +1109,6 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 13px;
-}
-
-.detail-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .course-link {
@@ -1199,6 +1155,261 @@ body {
   opacity: 1;
   transform: translateY(0);
 }
+
+/* ================= 手機版響應式 ================= */
+@media (max-width: 960px) {
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(248, 250, 252, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+
+  .mobile-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mobile-status-bar .pill {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .mobile-sidebar-btn {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid #c7d2fe;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .sidebar {
+    width: 100%;
+    position: static;
+    height: auto;
+    display: none;
+  }
+
+  .sidebar.open {
+    display: flex;
+  }
+
+  .main-content {
+    padding: 12px 12px 36px 12px;
+  }
+
+  /* 手機版 status-bar 已移至 mobile-topbar，主內容區不重複顯示 */
+  .status-bar-wrap {
+    display: none;
+  }
+
+  .filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: 14px 12px;
+  }
+
+  /* 週課表手機版：固定左側節次欄，橫向滑動更順手 */
+  .tt-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .stust-tt {
+    min-width: 540px;
+    font-size: 11px;
+  }
+
+  .stust-tt .p-col {
+    width: 62px;
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  .stust-tt thead th.p-col {
+    z-index: 3;
+  }
+
+  .stust-tt th,
+  .stust-tt td {
+    padding: 4px;
+  }
+
+  .stust-cell-empty {
+    height: 44px;
+  }
+
+  .stust-card {
+    padding: 4px 5px;
+  }
+
+  .stust-cname {
+    font-size: 11px;
+  }
+
+  .stust-cmeta {
+    font-size: 10px;
+  }
+
+  .tt-status-select {
+    font-size: 10px;
+    padding: 2px 3px;
+  }
+
+  /* 搜尋結果表格：手機版轉為卡片式排版 */
+  .table-wrap {
+    overflow-x: visible;
+    border: none;
+    background: transparent;
+  }
+
+  .res-table,
+  .res-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .res-table thead {
+    display: none;
+  }
+
+  .res-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .res-table tbody tr:hover {
+    background: var(--surface);
+  }
+
+  .res-table td {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border-bottom: none;
+    font-size: 12.5px;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .res-table td::before {
+    content: attr(data-label) "：";
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .res-table td.col-name {
+    grid-column: 1 / -1;
+    order: 1;
+    font-size: 14.5px;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  .res-table td.col-name::before,
+  .res-table td.col-grade::before,
+  .res-table td.col-type::before,
+  .res-table td.col-action::before {
+    display: none;
+  }
+
+  .res-table td.col-grade { order: 2; }
+  .res-table td.col-type { order: 3; justify-content: flex-end; }
+  .res-table td.col-id { order: 4; }
+  .res-table td.col-credits { order: 5; justify-content: flex-end; }
+  .res-table td.col-credits::after { content: " 學分"; font-size: 11.5px; color: var(--muted); }
+  .res-table td.col-dept { order: 6; }
+  .res-table td.col-class { order: 7; }
+  .res-table td.col-teacher { order: 8; }
+  .res-table td.col-cat { order: 9; }
+  .res-table td.col-time {
+    grid-column: 1 / -1;
+    order: 10;
+    background: var(--surface-subtle);
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .res-table td.col-action {
+    grid-column: 1 / -1;
+    order: 11;
+    margin-top: 4px;
+  }
+
+  .res-table td.col-action .btn {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .pagination-bar > div {
+    justify-content: center;
+  }
+}
+
+/* 翻頁自動捲動定位時預留頂部黏性狀態列高度 */
+#searchTableContainer,
+#searchTableContainer tbody tr {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 960px) {
+  #searchTableContainer,
+  #searchTableContainer tbody tr {
+    scroll-margin-top: 88px;
+  }
+}
+
 
 /* ================= 輔助狀態類別 ================= */
 .stust-cell-conflict {
@@ -1257,11 +1468,6 @@ body {
 }
 
 .theme-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 26px;
-  line-height: 1.2;
   border: none;
   background: transparent;
   color: var(--muted);
@@ -1281,604 +1487,6 @@ body {
 .theme-btn.active {
   background: var(--primary);
   color: #fff;
-}
-
-/* ================= 畢業門檻與學分檢核 ================= */
-.grad-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.grad-summary-banner {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin-bottom: 12px;
-  line-height: 1.55;
-}
-
-.grad-progress-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.grad-tile {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.grad-tile.done,
-.grad-tile.is-done {
-  border-color: #86efac;
-  background: #f0fdf4;
-}
-
-.grad-tile-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.grad-tile-num {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.grad-tile-num span {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.grad-tile-sub {
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-.grad-bar,
-.grad-bar-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--border);
-  overflow: hidden;
-}
-
-.grad-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--primary);
-  transition: width 0.25s ease;
-}
-
-.grad-tile.done .grad-bar-fill,
-.grad-tile.is-done .grad-bar-fill {
-  background: #10b981;
-}
-
-.grad-status-tag,
-.grad-status-done,
-.grad-status-todo {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.grad-status-tag.done,
-.grad-status-done {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.grad-status-tag.pending,
-.grad-status-todo {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.grad-alerts {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.grad-alert-item {
-  font-size: 12px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
-}
-
-.grad-alert-item.info {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1e40af;
-}
-
-.grad-config-wrap {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 12px;
-}
-
-.grad-config-col {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-}
-
-.grad-sub-title {
-  margin: 0 0 10px 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.grad-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.grad-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.grad-cross-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text);
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 0.15s ease;
-}
-
-.grad-cross-box:hover {
-  border-color: var(--primary);
-}
-
-.grad-cross-box input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--primary);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.grad-breakdown-box {
-  margin-top: 12px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
-
-/* ================= Topbar 畢業門檻按鈕 & Modal ================= */
-.btn-topbar-grad {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  line-height: 1.2;
-  padding: 6px 13px;
-  border-radius: 999px;
-  border: 1px solid #c7d2fe;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.btn-topbar-grad:hover {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-}
-
-.mobile-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.mobile-grad-btn,
-.mobile-sidebar-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 32px;
-  padding: 6px 10px;
-  line-height: 1.2;
-  background: var(--primary-soft);
-  color: var(--primary);
-  border: 1px solid #c7d2fe;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  background: rgba(15, 23, 42, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-}
-
-.modal-dialog {
-  width: 100%;
-  max-width: 980px;
-  max-height: 90vh;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-subtle);
-}
-
-.modal-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.modal-sub {
-  margin: 3px 0 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.modal-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-
-.modal-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  line-height: 1;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.modal-close-btn:hover {
-  background: var(--conflict-bg);
-  color: var(--conflict-text);
-  border-color: var(--conflict-border);
-}
-
-.modal-body {
-  padding: 16px 20px 22px 20px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.grad-panel {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
-}
-
-.grad-core-grid {
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-}
-
-.grad-mini-title {
-  margin: 0 0 8px 0;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text-secondary);
-}
-
-.grad-sem-card {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  margin-bottom: 10px;
-}
-
-.grad-sem-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.grad-sem-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--primary-soft);
-  color: var(--primary);
-  border: 1px solid #c7d2fe;
-}
-
-.grad-course-row {
-  display: grid;
-  grid-template-columns: 2.6fr 1.1fr 0.7fr auto;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-
-.grad-course-row:last-child {
-  margin-bottom: 0;
-}
-
-.grad-course-row > :last-child {
-  justify-self: end;
-}
-
-/* ================= 週課表與明細內的修課狀態選擇器 ================= */
-.tt-status-wrap {
-  margin-top: 5px;
-  display: flex;
-  align-items: center;
-}
-
-.tt-status-select,
-.detail-status-select {
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 5px;
-  padding: 2px 6px;
-  cursor: pointer;
-  border: 1px solid rgba(15, 23, 42, 0.16);
-  background: rgba(255, 255, 255, 0.85);
-  color: #0f172a;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.tt-status-select {
-  width: 100%;
-  text-overflow: ellipsis;
-}
-
-.detail-status-select {
-  min-height: 30px;
-}
-
-.tt-status-select.status-passed,
-.detail-status-select.status-passed {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.45);
-  color: #065f46;
-}
-
-.tt-status-select.status-failed,
-.detail-status-select.status-failed {
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #991b1b;
-}
-
-.tt-status-select.status-pending,
-.detail-status-select.status-pending {
-  background: rgba(245, 158, 11, 0.18);
-  border-color: rgba(245, 158, 11, 0.5);
-  color: #92400e;
-}
-
-.stust-card.stust-status-failed {
-  opacity: 0.72;
-  border-style: dashed;
-}
-
-.stust-card.stust-status-failed .stust-cname {
-  text-decoration: line-through;
-}
-
-/* ================= 空堂選取標示與各學期展開選單 ================= */
-.stust-cell-empty.stust-cell-selected {
-  background: var(--primary-soft);
-  box-shadow: inset 0 0 0 1.5px var(--primary);
-}
-
-.stust-cell-empty.stust-cell-selected::after {
-  content: "✓ 已選找課";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--primary);
-  opacity: 0.95;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .stust-cell-empty.stust-cell-selected:hover::after {
-    content: "✕ 取消選取";
-  }
-}
-
-.grad-sem-accordion > summary.grad-sem-header {
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-  margin-bottom: 0;
-}
-
-.grad-sem-accordion > summary.grad-sem-header::-webkit-details-marker {
-  display: none;
-}
-
-.grad-sem-accordion[open] > summary.grad-sem-header {
-  margin-bottom: 10px;
-}
-
-.grad-sem-header-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 180px;
-}
-
-.grad-sem-arrow {
-  display: inline-block;
-  font-size: 12px;
-  color: var(--muted);
-  transition: transform 0.15s ease;
-}
-
-.grad-sem-accordion[open] > summary .grad-sem-arrow {
-  transform: rotate(90deg);
-}
-
-.grad-sem-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.grad-sem-check-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  margin-left: auto;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.14s ease;
-}
-
-.grad-sem-check-label:hover {
-  border-color: var(--primary);
-}
-
-.grad-sem-check-label input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: #10b981;
-  cursor: pointer;
-}
-
-.grad-sem-check-label:has(input:checked) {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(16, 185, 129, 0.45);
-  color: #065f46;
-}
-
-.grad-sem-card.is-excluded .grad-sem-title,
-.grad-sem-card.is-excluded .grad-sem-courses {
-  opacity: 0.6;
 }
 
 /* ================= 深色模式（跟隨系統或手動切換） ================= */
@@ -1909,7 +1517,6 @@ body {
   --conflict-border: #f87171;
   --conflict-text: #fecaca;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.45), 0 8px 24px -6px rgba(0, 0, 0, 0.5);
 }
 
@@ -1924,14 +1531,8 @@ body {
 :root[data-theme="dark"] .input-control,
 :root[data-theme="dark"] .day-chip,
 :root[data-theme="dark"] .day-period-row,
-:root[data-theme="dark"] .grad-cross-box {
-  background: var(--surface-subtle);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
 :root[data-theme="dark"] .stust-tt {
-  background: var(--surface);
+  background: var(--surface-subtle);
   color: var(--text);
   border-color: var(--border-strong);
 }
@@ -2025,6 +1626,7 @@ body {
   border-color: rgba(96, 165, 250, 0.35);
 }
 
+
 :root[data-theme="dark"] .switch-pill:has(input:checked),
 :root[data-theme="dark"] .filter-pill:has(input:checked) {
   background: rgba(99, 102, 241, 0.28);
@@ -2065,21 +1667,6 @@ body {
   }
 }
 
-:root[data-theme="dark"] .stust-cell-empty.stust-cell-selected {
-  background: rgba(99, 102, 241, 0.26);
-  box-shadow: inset 0 0 0 1.5px #818cf8;
-}
-
-:root[data-theme="dark"] .stust-cell-empty.stust-cell-selected::after {
-  color: #e0e7ff;
-}
-
-:root[data-theme="dark"] .sim-item {
-  background: var(--sim-bg);
-  border-color: rgba(52, 211, 153, 0.35);
-  border-left-color: var(--sim-border);
-}
-
 :root[data-theme="dark"] .stust-enrolled {
   border-color: rgba(96, 165, 250, 0.35);
 }
@@ -2116,27 +1703,215 @@ body {
   color: #f8fafc;
 }
 
-:root[data-theme="dark"] .grad-tile.done,
-:root[data-theme="dark"] .grad-tile.is-done {
+@media (max-width: 960px) {
+  :root[data-theme="dark"] .mobile-topbar {
+    background: rgba(11, 17, 32, 0.94);
+    border-bottom-color: var(--border);
+  }
+
+  :root[data-theme="dark"] .mobile-sidebar-btn {
+    border-color: rgba(129, 140, 248, 0.4);
+  }
+}
+
+@media (max-width: 768px) {
+  :root[data-theme="dark"] .res-table tbody tr {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+
+  :root[data-theme="dark"] .res-table tbody td.col-time {
+    background: var(--surface-subtle);
+  }
+
+  .site-footer {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+
+/* ================= 畢業門檻與學分檢核 ================= */
+.grad-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.grad-summary-banner {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  line-height: 1.55;
+}
+
+.grad-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.grad-tile {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.grad-tile.done {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.grad-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.grad-tile-num {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.grad-tile-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.grad-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.grad-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+
+.grad-tile.done .grad-bar-fill {
+  background: #10b981;
+}
+
+.grad-status-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.grad-status-tag.done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.grad-status-tag.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.grad-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.grad-alert-item {
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.grad-alert-item.info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+
+.grad-config-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.grad-config-col {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.grad-sub-title {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.grad-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.grad-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.grad-breakdown-box {
+  margin-top: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+:root[data-theme="dark"] .grad-tile.done {
   background: rgba(16, 185, 129, 0.12);
   border-color: rgba(52, 211, 153, 0.35);
 }
 
-:root[data-theme="dark"] .grad-status-tag.done,
-:root[data-theme="dark"] .grad-status-done {
+:root[data-theme="dark"] .grad-status-tag.done {
   background: rgba(16, 185, 129, 0.22);
   color: #6ee7b7;
 }
 
-:root[data-theme="dark"] .grad-status-tag.pending,
-:root[data-theme="dark"] .grad-status-todo {
+:root[data-theme="dark"] .grad-status-tag.pending {
   background: rgba(245, 158, 11, 0.22);
   color: #fcd34d;
-}
-
-:root[data-theme="dark"] .grad-sem-badge {
-  border-color: rgba(129, 140, 248, 0.45);
-  color: #c7d2fe;
 }
 
 :root[data-theme="dark"] .grad-alert-item {
@@ -2149,6 +1924,257 @@ body {
   background: rgba(59, 130, 246, 0.14);
   border-color: rgba(96, 165, 250, 0.35);
   color: #bfdbfe;
+}
+
+@media (max-width: 960px) {
+  .grad-config-wrap {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .grad-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ================= Topbar 畢業門檻按鈕 & Modal ================= */
+.btn-topbar-grad {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #c7d2fe;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-topbar-grad:hover {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.mobile-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mobile-grad-btn {
+  padding: 7px 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 980px;
+  max-height: 90vh;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.modal-sub {
+  margin: 3px 0 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  background: var(--conflict-bg);
+  color: var(--conflict-text);
+  border-color: var(--conflict-border);
+}
+
+.modal-body {
+  padding: 16px 20px 22px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.grad-panel {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.grad-core-grid {
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+
+.grad-mini-title {
+  margin: 0 0 8px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.grad-sem-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.grad-sem-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.grad-course-row {
+  display: grid;
+  grid-template-columns: 2.6fr 1.1fr 0.7fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.grad-course-row:last-child {
+  margin-bottom: 0;
+}
+
+/* ================= 週課表與明細內的修課狀態選擇器 ================= */
+.tt-status-wrap {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+}
+
+.tt-status-select,
+.detail-status-select {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 2px 6px;
+  cursor: pointer;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tt-status-select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.tt-status-select.status-passed,
+.detail-status-select.status-passed {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #065f46;
+}
+
+.tt-status-select.status-failed,
+.detail-status-select.status-failed {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #991b1b;
+}
+
+.tt-status-select.status-pending,
+.detail-status-select.status-pending {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #92400e;
+}
+
+.stust-card.stust-status-failed {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.stust-card.stust-status-failed .stust-cname {
+  text-decoration: line-through;
 }
 
 :root[data-theme="dark"] .btn-topbar-grad,
@@ -2177,6 +2203,146 @@ body {
   color: #fde68a;
 }
 
+@media (max-width: 768px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-header,
+  .modal-body {
+    padding: 12px 14px;
+  }
+
+  .grad-course-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ================= V13: 空堂選取標示、深色模擬清單與最新學期開關 ================= */
+.stust-cell-empty.stust-cell-selected {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.stust-cell-empty.stust-cell-selected::after {
+  content: "✓ 已選找課";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  opacity: 0.95;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stust-cell-empty.stust-cell-selected:hover::after {
+    content: "✕ 取消選取";
+  }
+}
+
+:root[data-theme="dark"] .stust-cell-empty.stust-cell-selected {
+  background: rgba(99, 102, 241, 0.26);
+  box-shadow: inset 0 0 0 1.5px #818cf8;
+}
+
+:root[data-theme="dark"] .stust-cell-empty.stust-cell-selected::after {
+  color: #e0e7ff;
+}
+
+:root[data-theme="dark"] .sim-item {
+  background: var(--sim-bg);
+  border-color: rgba(52, 211, 153, 0.35);
+  border-left-color: var(--sim-border);
+}
+
+/* ================= V18: 各學期可展開課表菜單與右側勾選代入 ================= */
+.grad-sem-accordion > summary.grad-sem-header {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+
+.grad-sem-accordion > summary.grad-sem-header::-webkit-details-marker {
+  display: none;
+}
+
+.grad-sem-accordion[open] > summary.grad-sem-header {
+  margin-bottom: 10px;
+}
+
+.grad-sem-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.grad-sem-arrow {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.grad-sem-accordion[open] > summary .grad-sem-arrow {
+  transform: rotate(90deg);
+}
+
+.grad-sem-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.grad-sem-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.14s ease;
+}
+
+.grad-sem-check-label:hover {
+  border-color: var(--primary);
+}
+
+.grad-sem-check-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #10b981;
+  cursor: pointer;
+}
+
+.grad-sem-check-label:has(input:checked) {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #065f46;
+}
+
+.grad-sem-card.is-excluded .grad-sem-title,
+.grad-sem-card.is-excluded .grad-sem-courses {
+  opacity: 0.6;
+}
+
 :root[data-theme="dark"] .grad-sem-check-label {
   background: var(--surface-subtle);
   border-color: var(--border-strong);
@@ -2189,84 +2355,154 @@ body {
   color: #6ee7b7;
 }
 
-/* 翻頁自動捲動定位時預留頂部黏性狀態列高度 */
-#searchTableContainer,
-#searchTableContainer tbody tr {
-  scroll-margin-top: 76px;
+
+/* ================= V19: 全站排版一致性與 UI/UX 細節打磨 ================= */
+.input-control {
+  min-height: 36px;
 }
 
-/* ================= 手機版響應式 ================= */
+.sim-item-title,
+.sim-item > div:first-child {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.sim-rm-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+.btn-topbar-grad {
+  min-height: 32px;
+  line-height: 1.2;
+}
+
+.mobile-grad-btn,
+.mobile-sidebar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 6px 10px;
+  line-height: 1.2;
+}
+
+.modal-head-actions {
+  flex-shrink: 0;
+}
+
+.modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  line-height: 1;
+}
+
+.tt-title-group {
+  align-items: center;
+}
+
+.tt-controls {
+  align-items: center;
+}
+
+.switch-pill,
+.filter-pill,
+.day-chip,
+.period-chip {
+  min-height: 30px;
+  line-height: 1.2;
+}
+
+.pagination-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-status-select {
+  min-height: 30px;
+}
+
+.accordion summary {
+  gap: 8px;
+}
+
+.grad-cross-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease;
+}
+
+.grad-cross-box:hover {
+  border-color: var(--primary);
+}
+
+.grad-cross-box input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .grad-cross-box {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.grad-sem-header-left {
+  flex: 1;
+  min-width: 180px;
+}
+
+.grad-sem-check-label {
+  flex-shrink: 0;
+  margin-left: auto;
+  min-height: 28px;
+}
+
+.grad-course-row > :last-child {
+  justify-self: end;
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  line-height: 1.2;
+}
+
 @media (max-width: 960px) {
-  .app-shell {
-    flex-direction: column;
-  }
-
-  .mobile-topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: rgba(248, 250, 252, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    z-index: 30;
-  }
-
-  :root[data-theme="dark"] .mobile-topbar {
-    background: rgba(11, 17, 32, 0.94);
-    border-bottom-color: var(--border);
-  }
-
-  :root[data-theme="dark"] .mobile-sidebar-btn {
-    border-color: rgba(129, 140, 248, 0.4);
-  }
-
-  .mobile-status-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .mobile-status-bar .pill {
-    padding: 3px 8px;
-    font-size: 11px;
-  }
-
-  .sidebar {
-    width: 100%;
-    position: static;
-    height: auto;
-    display: none;
-  }
-
-  .sidebar.open {
-    display: flex;
-  }
-
-  .main-content {
-    padding: 12px 12px 36px 12px;
-  }
-
-  .status-bar-wrap {
-    display: none;
-  }
-
-  .filter-grid,
-  .grad-config-wrap {
-    grid-template-columns: 1fr;
-  }
-
-  .detail-row {
-    grid-template-columns: 1fr;
-  }
-
   .detail-actions {
     justify-content: flex-start;
     padding-top: 4px;
@@ -2275,18 +2511,9 @@ body {
   .detail-actions .btn {
     min-width: 72px;
   }
-
-  #searchTableContainer,
-  #searchTableContainer tbody tr {
-    scroll-margin-top: 88px;
-  }
 }
 
 @media (max-width: 768px) {
-  .card {
-    padding: 14px 12px;
-  }
-
   .section-head {
     align-items: stretch;
   }
@@ -2304,182 +2531,12 @@ body {
     justify-content: space-between;
   }
 
-  .tt-wrap {
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .stust-tt {
-    min-width: 540px;
-    font-size: 11px;
-  }
-
-  .stust-tt .p-col {
-    width: 62px;
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
-  }
-
-  .stust-tt thead th.p-col {
-    z-index: 3;
-  }
-
-  .stust-tt th,
-  .stust-tt td {
-    padding: 4px;
-  }
-
-  .stust-cell-empty {
-    height: 44px;
-  }
-
-  .stust-card {
-    padding: 4px 5px;
-  }
-
-  .stust-cname {
-    font-size: 11px;
-  }
-
-  .stust-cmeta {
-    font-size: 10px;
-  }
-
-  .tt-status-select {
-    font-size: 10px;
-    padding: 2px 3px;
-  }
-
-  .table-wrap {
-    overflow-x: visible;
-    border: none;
-    background: transparent;
-  }
-
-  .res-table,
-  .res-table tbody {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .res-table thead {
-    display: none;
-  }
-
-  .res-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 12px;
-    margin-bottom: 10px;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .res-table tbody tr:hover {
-    background: var(--surface);
-  }
-
-  :root[data-theme="dark"] .res-table tbody tr {
-    background: var(--surface);
-    border-color: var(--border);
-  }
-
-  :root[data-theme="dark"] .res-table tbody td.col-time {
-    background: var(--surface-subtle);
-  }
-
-  .res-table td {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0;
-    border-bottom: none;
-    font-size: 12.5px;
-    min-width: 0;
-    word-break: break-word;
-  }
-
-  .res-table td::before {
-    content: attr(data-label) "：";
-    color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-
-  .res-table td.col-name {
-    grid-column: 1 / -1;
-    order: 1;
-    font-size: 14.5px;
-    padding-bottom: 6px;
-    border-bottom: 1px dashed var(--border);
-  }
-
-  .res-table td.col-name::before,
-  .res-table td.col-grade::before,
-  .res-table td.col-type::before,
-  .res-table td.col-action::before {
-    display: none;
-  }
-
-  .res-table td.col-grade { order: 2; }
-  .res-table td.col-type { order: 3; justify-content: flex-end; }
-  .res-table td.col-id { order: 4; }
-  .res-table td.col-credits { order: 5; justify-content: flex-end; }
-  .res-table td.col-credits::after { content: " 學分"; font-size: 11.5px; color: var(--muted); }
-  .res-table td.col-dept { order: 6; }
-  .res-table td.col-class { order: 7; }
-  .res-table td.col-teacher { order: 8; }
-  .res-table td.col-cat { order: 9; }
-  .res-table td.col-time {
-    grid-column: 1 / -1;
-    order: 10;
-    background: var(--surface-subtle);
-    padding: 5px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .res-table td.col-action {
-    grid-column: 1 / -1;
-    order: 11;
-    margin-top: 4px;
-  }
-
-  .res-table td.col-action .btn {
-    width: 100%;
-    padding: 8px 12px;
-    font-size: 13px;
-  }
-
-  .pagination-bar {
-    flex-direction: column;
-    align-items: stretch;
-    text-align: center;
-  }
-
   .pagination-actions {
     width: 100%;
-    justify-content: center;
   }
 
   .pagination-actions .btn {
     flex: 1;
-  }
-
-  .modal-backdrop {
-    padding: 8px;
-  }
-
-  .modal-header,
-  .modal-body {
-    padding: 12px 14px;
   }
 
   .modal-header {
@@ -2491,26 +2548,11 @@ body {
     justify-content: space-between;
   }
 
-  .grad-course-row {
-    grid-template-columns: 1fr;
-  }
-
   .grad-course-row > :last-child {
     justify-self: stretch;
   }
 
   .grad-course-row .detail-status-select {
     width: 100%;
-  }
-
-  .site-footer {
-    justify-content: center;
-    text-align: center;
-  }
-}
-
-@media (max-width: 560px) {
-  .grad-form-grid {
-    grid-template-columns: 1fr;
   }
 }
