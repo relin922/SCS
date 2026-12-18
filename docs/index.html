@@ -269,12 +269,16 @@
       </div>
 
       <div class="modal-body">
-        <div class="grad-latest-bar">
-          <label class="switch-pill grad-latest-pill">
-            <input id="gradIncludeLatest" type="checkbox" />
-            <span>帶入最新學期課表（<span id="gradLatestSemLabel">最新學期</span>，含預查／模擬加選試算）</span>
-          </label>
-          <span class="grad-latest-hint">未勾選時僅統計過往學期已修課程，避免預查課表造成誤判</span>
+        <div class="grad-sem-selector-box">
+          <div class="grad-sem-selector-head">
+            <span class="grad-sem-selector-title">選擇要納入統計的學期課表</span>
+            <div class="grad-sem-selector-actions">
+              <button id="btnGradSemPast" type="button" class="btn-link">僅選過往學期</button>
+              <button id="btnGradSemAll" type="button" class="btn-link">全選</button>
+              <button id="btnGradSemNone" type="button" class="btn-link">全不選</button>
+            </div>
+          </div>
+          <div id="gradSemesterCheckboxes" class="grad-sem-chip-row"></div>
         </div>
         <div class="grad-panel">
           <h3 class="grad-sub-title">1. 畢業門檻設定（可依個人系所修改，將自動儲存）</h3>
