@@ -121,7 +121,7 @@
         <div class="tt-toolbar">
           <div class="tt-title-group">
             <h2 class="card-title">週課表預覽</h2>
-            <span class="tt-tip">點擊空白節次可快速篩選該時段課程</span>
+            <span class="tt-tip">點擊空白節次可選取／取消該時段作為找課篩選</span>
           </div>
           <div class="tt-right-controls">
             <div class="tt-controls">
@@ -264,12 +264,18 @@
         </div>
         <div class="modal-head-actions">
           <span id="gradOverallBadge" class="pill pill-neutral">計算中...</span>
-          <button id="btnResetGradDefault" class="btn btn-ghost btn-sm" type="button">套用電機控晶預設 (128)</button>
           <button id="btnCloseGradModal" class="modal-close-btn" type="button" aria-label="關閉">✕</button>
         </div>
       </div>
 
       <div class="modal-body">
+        <div class="grad-latest-bar">
+          <label class="switch-pill grad-latest-pill">
+            <input id="gradIncludeLatest" type="checkbox" />
+            <span>帶入最新學期課表（<span id="gradLatestSemLabel">最新學期</span>，含預查／模擬加選試算）</span>
+          </label>
+          <span class="grad-latest-hint">未勾選時僅統計過往學期已修課程，避免預查課表造成誤判</span>
+        </div>
         <div class="grad-panel">
           <h3 class="grad-sub-title">1. 畢業門檻設定（可依個人系所修改，將自動儲存）</h3>
           <div class="grad-form-grid grad-core-grid">

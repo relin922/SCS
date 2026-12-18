@@ -574,6 +574,27 @@
         renderSearchResults();
       });
     });
+    syncTimetableEmptySelections();
+  }
+
+  function isSlotSelectedForSearch(day, period) {
+    if (!state.selectedDays.includes(day)) return false;
+    const pList = state.dayPeriodsMap[day] || [];
+    return pList.includes(period);
+  }
+
+  function syncTimetableEmptySelections() {
+    const ttContainer = document.getElementById("timetableContainer");
+    if (!ttContainer) return;
+    ttContainer.querySelectorAll("td.stust-cell-empty").forEach((cell) => {
+      const d = Number(cell.dataset.emptyDay);
+      const p = Number(cell.dataset.emptyPeriod);
+      const selected = isSlotSelectedForSearch(d, p);
+      cell.classList.toggle("stust-cell-selected", selected);
+      cell.title = selected
+        ? `已選取 ${DAY_NAMES[d]} 第 ${p} 節（點擊取消）`
+        : `點擊選取 ${DAY_NAMES[d]} 第 ${p} 節作為找課篩選`;
+    });
   }
 
 
@@ -583,6 +604,7 @@
 
   const GRAD_STORAGE_KEY = "stust_grad_config_v1";
   const DEFAULT_GRAD_RULES = {
+    includeLatestSemester: false,
     homeDeptCode: "",
     totalTarget: 128,
     geTarget: 25,
@@ -692,6 +714,7 @@
     const semList = getSavedSemestersList();
     const toFetch = [];
     for (const sem of semList) {
+      if (!gradRules.includeLatestSemester && isLatestSemester(sem.id)) continue;
       const saved = readSavedSemesRaw(sem.id);
       if (!saved) continue;
       const hasCourses = saved.enrolledIds.length > 0 || saved.simIds.length > 0;
@@ -982,6 +1005,14 @@
     setVal("gradMinOutDeptCount", gradRules.minOutDeptCount);
     const chkCross = document.getElementById("gradHasCrossProgram");
     if (chkCross) chkCross.checked = Boolean(gradRules.hasCrossProgram);
+
+    const chkLatest = document.getElementById("gradIncludeLatest");
+    if (chkLatest) chkLatest.checked = Boolean(gradRules.includeLatestSemester);
+    const latestLbl = document.getElementById("gradLatestSemLabel");
+    if (latestLbl) {
+      const sems = state.indexData && Array.isArray(state.indexData.semesters) ? state.indexData.semesters : [];
+      latestLbl.textContent = (sems[0] && sems[0].label) || (state.catalog && state.catalog.semesterLabel) || "最新學期";
+    }
 
     setVal("priorGeBasic", priorCredits.geBasic);
     setVal("priorGeArts", priorCredits.geArts);
@@ -1291,13 +1322,12 @@
       });
     }
 
-    const btnReset = document.getElementById("btnResetGradDefault");
-    if (btnReset) {
-      btnReset.addEventListener("click", () => {
-        gradRules = { ...DEFAULT_GRAD_RULES };
+    const chkIncludeLatest = document.getElementById("gradIncludeLatest");
+    if (chkIncludeLatest) {
+      chkIncludeLatest.addEventListener("change", (e) => {
+        gradRules.includeLatestSemester = e.target.checked;
         saveGradConfig();
         renderGraduationModal();
-        showToast("已套用電機控晶 128 學分預設門檻");
       });
     }
 
@@ -1401,7 +1431,10 @@
       for (const d of days) {
         const entries = info.slotMap.get(`${d}-${p}`) || [];
         if (entries.length === 0) {
-          ttHtml += `<td class="stust-cell-empty" data-empty-day="${d}" data-empty-period="${p}" title="點擊篩選 ${DAY_NAMES[d]} 第 ${p} 節課程"></td>`;
+          const isSel = isSlotSelectedForSearch(d, p);
+          const selCls = isSel ? " stust-cell-selected" : "";
+          const selTitle = isSel ? `已選取 ${DAY_NAMES[d]} 第 ${p} 節（點擊取消）` : `點擊選取 ${DAY_NAMES[d]} 第 ${p} 節作為找課篩選`;
+          ttHtml += `<td class="stust-cell-empty${selCls}" data-empty-day="${d}" data-empty-period="${p}" title="${selTitle}"></td>`;
           continue;
         }
         const isConflict = entries.length > 1;
@@ -1438,21 +1471,31 @@
 
     ttContainer.querySelectorAll("td.stust-cell-empty").forEach((cell) => {
       cell.addEventListener("click", (e) => {
-        const d = Number(e.currentTarget.dataset.emptyDay);
-        const p = Number(e.currentTarget.dataset.emptyPeriod);
-        if (!state.selectedDays.includes(d)) {
-          state.selectedDays.push(d);
-          state.selectedDays.sort((a, b) => a - b);
-        }
+        const target = e.currentTarget;
+        const d = Number(target.dataset.emptyDay);
+        const p = Number(target.dataset.emptyPeriod);
         const curP = new Set(state.dayPeriodsMap[d] || []);
-        curP.add(p);
-        state.dayPeriodsMap[d] = Array.from(curP).sort((a, b) => a - b);
+        let nowSelected = false;
+        if (state.selectedDays.includes(d) && curP.has(p)) {
+          curP.delete(p);
+          state.dayPeriodsMap[d] = Array.from(curP).sort((a, b) => a - b);
+          if (state.dayPeriodsMap[d].length === 0) {
+            state.selectedDays = state.selectedDays.filter((x) => x !== d);
+          }
+          nowSelected = false;
+        } else {
+          if (!state.selectedDays.includes(d)) {
+            state.selectedDays.push(d);
+            state.selectedDays.sort((a, b) => a - b);
+          }
+          curP.add(p);
+          state.dayPeriodsMap[d] = Array.from(curP).sort((a, b) => a - b);
+          nowSelected = true;
+        }
         state.page = 1;
         renderDayPeriodUI();
         renderSearchResults();
-        showToast(`已鎖定空堂：${DAY_NAMES[d]} 第 ${p} 節`);
-        const searchSec = document.getElementById("searchSection");
-        if (searchSec) searchSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        showToast(`${nowSelected ? "已選取空堂" : "已取消空堂"}：${DAY_NAMES[d]} 第 ${p} 節`);
       });
     });
 
