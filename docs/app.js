@@ -742,60 +742,6 @@
     );
   }
 
-  function renderGradSavedSemPicker() {
-    const sel = document.getElementById("gradSelectSavedSem");
-    const btn = document.getElementById("btnGradImportSem");
-    const pillsBox = document.getElementById("gradIncludedPills");
-    if (!sel || !btn || !pillsBox) return;
-
-    const filledList = getFilledSemestersList();
-    const includedSet = getEffectiveIncludedSemesters();
-    const available = filledList.filter((s) => !includedSet.has(s.id));
-
-    if (filledList.length === 0) {
-      sel.innerHTML = '<option value="">尚無已填寫的學期課表（請先於主畫面選課）</option>';
-      sel.disabled = true;
-      btn.disabled = true;
-    } else if (available.length === 0) {
-      sel.innerHTML = '<option value="">已填寫的學期課表皆已帶入</option>';
-      sel.disabled = true;
-      btn.disabled = true;
-    } else {
-      sel.innerHTML = available
-        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}${s.isLatest ? " [最新]" : ""}（${s.count} 門）</option>`)
-        .join("");
-      sel.disabled = false;
-      btn.disabled = false;
-    }
-
-    const includedList = filledList.filter((s) => includedSet.has(s.id));
-    if (includedList.length === 0) {
-      pillsBox.innerHTML =
-        '<span class="grad-inc-empty">尚未帶入任何學期課表，請從上方選擇曾填寫的學期並點擊「+ 帶入課表」。</span>';
-    } else {
-      pillsBox.innerHTML = includedList
-        .map(
-          (s) => `
-          <span class="grad-inc-pill">
-            <span>${escapeHtml(s.label)}（${s.count} 門）</span>
-            <button type="button" class="grad-inc-rm" data-grad-rm-sem="${escapeHtml(s.id)}" title="移除此學期">✕</button>
-          </span>`
-        )
-        .join("");
-
-      pillsBox.querySelectorAll("button[data-grad-rm-sem]").forEach((rmBtn) => {
-        rmBtn.addEventListener("click", (e) => {
-          const sid = e.currentTarget.dataset.gradRmSem;
-          const nextSet = getEffectiveIncludedSemesters();
-          nextSet.delete(sid);
-          gradRules.includedSemesters = Array.from(nextSet);
-          saveGradConfig();
-          renderGraduationModal();
-        });
-      });
-    }
-  }
-
   async function ensureSavedCatalogsLoaded() {
     const semList = getSavedSemestersList();
     const toFetch = [];
@@ -910,11 +856,12 @@
 
     const includedSet = getEffectiveIncludedSemesters();
     for (const sem of semList) {
-      if (!includedSet.has(sem.id)) continue;
       const saved = readSavedSemesRaw(sem.id);
       if (!saved) continue;
       const cat = sem.id === state.activeSemes ? state.catalog : state.catalogCache[sem.id];
       if (!cat) continue;
+
+      const isIncluded = includedSet.has(sem.id);
       const cMap = new Map(cat.courses.map((c) => [c.id, c]));
       const seen = new Set();
       const semCourses = [];
@@ -936,6 +883,8 @@
           isMicro: clsInfo.isMicro,
         });
 
+        if (!isIncluded) continue;
+
         if (status === "failed") {
           failedCount += 1;
           continue;
@@ -955,6 +904,8 @@
         semesterRecords.push({
           semId: sem.id,
           semLabel: sem.label,
+          isLatest: isLatestSemester(sem.id),
+          included: isIncluded,
           courses: semCourses,
         });
       }
@@ -1103,7 +1054,6 @@
     setVal("priorInDeptOpt", priorCredits.inDeptOpt);
     setVal("priorOutDeptOpt", priorCredits.outDeptOpt);
     setVal("priorOutDeptCount", priorCredits.outDeptCount);
-    renderGradSavedSemPicker();
   }
 
   function renderGradTile(title, current, target, subText, unit = "學分") {
@@ -1238,9 +1188,14 @@
     }
 
     const breakdownBox = document.getElementById("gradBreakdownBox");
+    const openSemIds = new Set();
+    breakdownBox.querySelectorAll("details[data-sem-card][open]").forEach((det) => {
+      openSemIds.add(det.dataset.semCard);
+    });
+
     if (res.semesterRecords.length === 0) {
       breakdownBox.innerHTML =
-        '<div class="hint-text">目前尚無已選或模擬課程，請先於左側欄選擇班級或加入課程。</div>';
+        '<div class="hint-text">目前尚無已填寫的學期課表，請先於主畫面選擇班級或加入課程。</div>';
     } else {
       breakdownBox.innerHTML = res.semesterRecords
         .map((rec) => {
@@ -1259,16 +1214,46 @@
               `;
             })
             .join("");
+          const latestTag = rec.isLatest ? ' <span class="grad-sem-badge">最新</span>' : "";
+          const openAttr = openSemIds.has(rec.semId) ? " open" : "";
           return `
-            <div class="grad-sem-card">
-              <div class="grad-sem-header">
-                <span>${escapeHtml(rec.semLabel)}（共 ${rec.courses.length} 門）</span>
+            <details class="grad-sem-card grad-sem-accordion${rec.included ? "" : " is-excluded"}" data-sem-card="${escapeHtml(rec.semId)}"${openAttr}>
+              <summary class="grad-sem-header">
+                <div class="grad-sem-header-left">
+                  <span class="grad-sem-arrow" aria-hidden="true">▸</span>
+                  <span class="grad-sem-title">${escapeHtml(rec.semLabel)}（共 ${rec.courses.length} 門）</span>
+                  ${latestTag}
+                </div>
+                <label class="grad-sem-check-label" title="勾選後將此學期課表代入畢業門檻檢核">
+                  <input type="checkbox" class="grad-sem-chk" data-grad-sem-id="${escapeHtml(rec.semId)}" ${rec.included ? "checked" : ""} />
+                  <span>${rec.included ? "已代入檢核" : "代入檢核"}</span>
+                </label>
+              </summary>
+              <div class="grad-sem-courses">
+                ${rows}
               </div>
-              ${rows}
-            </div>
+            </details>
           `;
         })
         .join("");
+
+      breakdownBox.querySelectorAll(".grad-sem-check-label").forEach((lbl) => {
+        lbl.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+      });
+
+      breakdownBox.querySelectorAll("input[data-grad-sem-id]").forEach((inp) => {
+        inp.addEventListener("change", (e) => {
+          const sid = e.target.dataset.gradSemId;
+          const nextSet = getEffectiveIncludedSemesters();
+          if (e.target.checked) nextSet.add(sid);
+          else nextSet.delete(sid);
+          gradRules.includedSemesters = Array.from(nextSet);
+          saveGradConfig();
+          renderGraduationModal();
+        });
+      });
 
       breakdownBox.querySelectorAll("select[data-course-status-id]").forEach((sel) => {
         sel.addEventListener("change", (e) => {
@@ -1400,22 +1385,6 @@
         priorCredits[key] = Number.isFinite(val) && val >= 0 ? val : 0;
         saveGradConfig();
         renderGraduationModal();
-      });
-    }
-
-    const btnImportSem = document.getElementById("btnGradImportSem");
-    if (btnImportSem) {
-      btnImportSem.addEventListener("click", async () => {
-        const sel = document.getElementById("gradSelectSavedSem");
-        const sid = sel ? sel.value : "";
-        if (!sid) return;
-        const nextSet = getEffectiveIncludedSemesters();
-        nextSet.add(sid);
-        gradRules.includedSemesters = Array.from(nextSet);
-        saveGradConfig();
-        await ensureSavedCatalogsLoaded();
-        renderGraduationModal();
-        showToast("已帶入該學期課表至畢業學分統計");
       });
     }
 

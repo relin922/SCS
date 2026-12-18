@@ -2353,136 +2353,98 @@ body {
   color: #6ee7b7;
 }
 
-
-/* ================= V16: grad-sem-header 勾選切換樣式 ================= */
-.grad-sem-header {
+/* ================= V18: 各學期可展開課表菜單與右側勾選代入 ================= */
+.grad-sem-accordion > summary.grad-sem-header {
+  list-style: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
 }
 
-.grad-sem-toggle {
+.grad-sem-accordion > summary.grad-sem-header::-webkit-details-marker {
+  display: none;
+}
+
+.grad-sem-accordion[open] > summary.grad-sem-header {
+  margin-bottom: 10px;
+}
+
+.grad-sem-header-left {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
-  user-select: none;
-  font-weight: 700;
+  min-width: 0;
 }
 
-.grad-sem-toggle input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
-  cursor: pointer;
-}
-
-.grad-sem-status-pill {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-
-.grad-sem-status-pill.is-included {
-  background: rgba(16, 185, 129, 0.15);
-  color: #065f46;
-}
-
-.grad-sem-status-pill.is-excluded {
-  background: var(--border);
+.grad-sem-arrow {
+  display: inline-block;
+  font-size: 12px;
   color: var(--muted);
+  transition: transform 0.15s ease;
 }
 
-.grad-sem-card.is-excluded .grad-course-row {
-  opacity: 0.55;
+.grad-sem-accordion[open] > summary .grad-sem-arrow {
+  transform: rotate(90deg);
 }
 
-:root[data-theme="dark"] .grad-sem-status-pill.is-included {
-  background: rgba(16, 185, 129, 0.22);
-  color: #6ee7b7;
-}
-
-:root[data-theme="dark"] .grad-sem-status-pill.is-excluded {
-  background: #1e293b;
-  color: #94a3b8;
-}
-
-
-/* ================= V17: 帶入已填學期課表選擇器 ================= */
-.grad-import-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.grad-import-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.grad-import-label {
+.grad-sem-title {
   font-size: 13px;
   font-weight: 700;
   color: var(--text);
-  white-space: nowrap;
 }
 
-.grad-import-select {
-  flex: 1;
-  min-width: 200px;
-}
-
-.grad-included-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.grad-inc-pill {
+.grad-sem-check-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: var(--primary-soft);
-  border: 1px solid rgba(79, 70, 229, 0.35);
-  color: var(--primary);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-}
-
-.grad-inc-rm {
-  border: none;
-  background: transparent;
-  color: inherit;
   cursor: pointer;
-  padding: 0 2px;
-  font-size: 12px;
-  line-height: 1;
-  opacity: 0.75;
+  user-select: none;
+  transition: all 0.14s ease;
 }
 
-.grad-inc-rm:hover {
-  opacity: 1;
+.grad-sem-check-label:hover {
+  border-color: var(--primary);
 }
 
-.grad-inc-empty {
-  font-size: 12px;
-  color: var(--muted);
+.grad-sem-check-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #10b981;
+  cursor: pointer;
 }
 
-:root[data-theme="dark"] .grad-inc-pill {
-  background: rgba(99, 102, 241, 0.24);
-  border-color: rgba(129, 140, 248, 0.5);
-  color: #e0e7ff;
+.grad-sem-check-label:has(input:checked) {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #065f46;
+}
+
+.grad-sem-card.is-excluded .grad-sem-title,
+.grad-sem-card.is-excluded .grad-sem-courses {
+  opacity: 0.6;
+}
+
+:root[data-theme="dark"] .grad-sem-check-label {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+:root[data-theme="dark"] .grad-sem-check-label:has(input:checked) {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
 }
