@@ -83,3 +83,5 @@ python -m http.server 8000 -d docs
 
 - 課程時間、學分與開課異動以南臺科技大學官方選課系統公告為準，本工具僅供排課參考。
 - 爬蟲已加入請求延遲與內容比對機制，請避免把 `--delay` 調得過低造成學校伺服器負擔。
+
+Co-Authored-By: Claude <noreply@anthropic.com>
