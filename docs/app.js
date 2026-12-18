@@ -254,29 +254,14 @@
     return { max: 25, label: "日間部" };
   }
 
-  function isRequiredType(typeStr) {
-    const t = normalizeText(typeStr || "");
-    return Boolean(t && (t.includes("必修") || t.includes("管制")));
-  }
-
-  function normalizeClassBase(className) {
-    return normalizeText(className || "").replace(/等合開$/, "").trim();
-  }
-
-  function isCourseForClass(courseClassName, selectedClass) {
-    const cName = normalizeText(courseClassName || "");
-    const target = normalizeText(selectedClass || "");
-    if (!cName || !target) return false;
-    return cName === target || cName === `${target}等合開`;
-  }
-
   function computePrefillIds(courses, selectedClass, includeSelfOpt, includeAdvisor, includeWinter) {
     if (!selectedClass) return [];
     const res = [];
     for (const c of courses) {
-      if (!isCourseForClass(c.className, selectedClass)) continue;
-      if (!isRequiredType(c.type)) continue;
-      if (c.type && c.type.includes("自選") && !includeSelfOpt) continue;
+      if (c.deptCode === GE_DEPT_CODE) continue;
+      if (c.className !== selectedClass) continue;
+      if (!c.type || !c.type.includes("必修")) continue;
+      if (c.type.includes("自選") && !includeSelfOpt) continue;
       if (c.isAdvisor && !includeAdvisor) continue;
       if (c.isWinter && !includeWinter) continue;
       res.push(c.id);
@@ -387,8 +372,7 @@
     const classSet = new Set();
     for (const c of state.catalog.courses) {
       if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
-      const base = normalizeClassBase(c.className);
-      if (base) classSet.add(base);
+      classSet.add(c.className);
     }
     const classes = Array.from(classSet);
     const exact = classes.find((cls) => normalizeSearchKey(cls) === q);
@@ -474,10 +458,8 @@
     const classSet = new Set();
     for (const c of courses) {
       if (c.deptCode === GE_DEPT_CODE || !c.className) continue;
-      const base = normalizeClassBase(c.className);
-      if (!base) continue;
-      if (q && !normalizeSearchKey(base).includes(q)) continue;
-      classSet.add(base);
+      if (q && !normalizeSearchKey(c.className).includes(q)) continue;
+      classSet.add(c.className);
     }
     const classes = Array.from(classSet).sort((a, b) => a.localeCompare(b, "zh-Hant"));
     const classSel = document.getElementById("selectClass");
@@ -791,7 +773,7 @@
     const tryClass = (cls, cat) => {
       if (!cls || !cat) return "";
       for (const c of cat.courses) {
-        if (c.deptCode !== GE_DEPT_CODE && isCourseForClass(c.className, cls) && c.deptCode) {
+        if (c.deptCode !== GE_DEPT_CODE && c.className === cls && c.deptCode) {
           return c.deptCode;
         }
       }
@@ -1642,7 +1624,7 @@
         const nameHtml = isSafeHttpUrl(c.detailUrl)
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
-        const typeCls = isRequiredType(c.type) ? "type-badge type-req" : "type-badge type-opt";
+        const typeCls = c.type && c.type.includes("必修") ? "type-badge type-req" : "type-badge type-opt";
         const btnHtml = alreadyIn
           ? '<span class="already-in-text">已加入</span>'
           : `<button type="button" class="btn btn-primary btn-sm" data-add-sim="${escapeHtml(c.id)}">+ 模擬</button>`;
@@ -1777,13 +1759,14 @@
     const others = state.catalog.courses
       .filter(
         (c) =>
-          isCourseForClass(c.className, state.selectedClass) &&
+          c.deptCode !== GE_DEPT_CODE &&
+          c.className === state.selectedClass &&
           !enrSet.has(c.id) &&
           !simSet.has(c.id)
       )
       .sort((a, b) => {
-        const ra = isRequiredType(a.type) ? 0 : 1;
-        const rb = isRequiredType(b.type) ? 0 : 1;
+        const ra = a.type && a.type.includes("必修") ? 0 : 1;
+        const rb = b.type && b.type.includes("必修") ? 0 : 1;
         return ra - rb || String(a.id).localeCompare(String(b.id));
       });
 
