@@ -86,6 +86,15 @@
     }, 2400);
   }
 
+  function isLatestSemester(semesId = state.activeSemes) {
+    if (!state.indexData || !semesId) return false;
+    if (state.indexData.defaultSemester) return semesId === state.indexData.defaultSemester;
+    if (Array.isArray(state.indexData.semesters) && state.indexData.semesters.length > 0) {
+      return semesId === state.indexData.semesters[0].id;
+    }
+    return false;
+  }
+
   function setStatusBarHtml(htmlStr) {
     const desktopBar = document.getElementById("statusBar");
     const mobileBar = document.getElementById("mobileStatusBar");
@@ -496,8 +505,8 @@
     const dayBox = document.getElementById("dayCheckboxes");
     dayBox.innerHTML = [1, 2, 3, 4, 5, 6, 7]
       .map((d) => {
-        const checked = state.selectedDays.includes(d) ? "checked" : "";
-        return `<label class="day-chip"><input type="checkbox" data-day="${d}" ${checked} /><span>${DAY_NAMES[d]}</span></label>`;
+        const isChk = state.selectedDays.includes(d);
+        return `<label class="day-chip${isChk ? " is-checked" : ""}"><input type="checkbox" data-day="${d}" ${isChk ? "checked" : ""} /><span>${DAY_NAMES[d]}</span></label>`;
       })
       .join("");
 
@@ -526,8 +535,8 @@
       .map((d) => {
         const selectedP = new Set(state.dayPeriodsMap[d] || []);
         const chips = VALID_PERIODS.map((p) => {
-          const chk = selectedP.has(p) ? "checked" : "";
-          return `<label class="period-chip" title="${PERIOD_TIMES[p]}"><input type="checkbox" data-day="${d}" data-period="${p}" ${chk} /><span>第${p}節</span></label>`;
+          const isChk = selectedP.has(p);
+          return `<label class="period-chip${isChk ? " is-checked" : ""}" title="${PERIOD_TIMES[p]}"><input type="checkbox" data-day="${d}" data-period="${p}" ${isChk ? "checked" : ""} /><span>第${p}節</span></label>`;
         }).join("");
         return `
           <div class="day-period-row">
@@ -548,6 +557,8 @@
         const cur = new Set(state.dayPeriodsMap[d] || []);
         if (e.target.checked) cur.add(p);
         else cur.delete(p);
+        const lbl = e.target.closest(".period-chip");
+        if (lbl) lbl.classList.toggle("is-checked", e.target.checked);
         state.dayPeriodsMap[d] = Array.from(cur).sort((a, b) => a - b);
         state.page = 1;
         renderSearchResults();
@@ -1403,13 +1414,17 @@
             ? "stust-card stust-enrolled"
             : "stust-card stust-sim";
           const tag = isConflict ? "衝堂" : item.source === "enrolled" ? "已選" : "模擬";
-          const cStatus = getCourseStatus(c.id);
-          const statusCls = cStatus === "failed" ? " stust-status-failed" : cStatus === "pending" ? " stust-status-pending" : "";
+          const showStatusCtl = !isLatestSemester(state.activeSemes);
+          const cStatus = showStatusCtl ? getCourseStatus(c.id) : "passed";
+          const statusCls = showStatusCtl ? (cStatus === "failed" ? " stust-status-failed" : cStatus === "pending" ? " stust-status-pending" : "") : "";
+          const statusHtml = showStatusCtl
+            ? `<div class="tt-status-wrap">${renderStatusSelectHtml(c.id, cStatus, "tt-status-select", state.activeSemes)}</div>`
+            : "";
           ttHtml += `
             <div class="${cls}${statusCls}">
               <div class="stust-cname">[${tag}] ${escapeHtml(c.name)}</div>
               <div class="stust-cmeta">${escapeHtml(c.teacher || "未標示")} · ${escapeHtml(c.id)} · ${escapeHtml(c.type)} (${formatCredits(c.credits)}學分)</div>
-              <div class="tt-status-wrap">${renderStatusSelectHtml(c.id, cStatus, "tt-status-select", state.activeSemes)}</div>
+              ${statusHtml}
             </div>
           `;
         }
@@ -1584,7 +1599,11 @@
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
         const srcTag = source === "sim" ? '<span class="tag-badge tag-sim">模擬</span>' : "";
-        const cStatus = getCourseStatus(c.id);
+        const showStatusCtl = !isLatestSemester(state.activeSemes);
+        const cStatus = showStatusCtl ? getCourseStatus(c.id) : "passed";
+        const statusSelHtml = showStatusCtl
+          ? renderStatusSelectHtml(c.id, cStatus, "detail-status-select", state.activeSemes)
+          : "";
         return `
           <div class="detail-row">
             <div>${srcTag} ${titleHtml} ${badges}<div class="sim-item-meta">${escapeHtml(c.id)}</div></div>
@@ -1592,7 +1611,7 @@
             <div>${escapeHtml(c.timeDisplay)}</div>
             <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
             <div style="display:flex;gap:6px;align-items:center;">
-              ${renderStatusSelectHtml(c.id, cStatus, "detail-status-select", state.activeSemes)}
+              ${statusSelHtml}
               <button type="button" class="btn btn-danger-outline" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button>
             </div>
           </div>
@@ -1726,7 +1745,9 @@
 
   async function bootstrap() {
     initThemeController();
+    loadGradConfig();
     bindEvents();
+    bindGradEvents();
 
     try {
       const idxResp = await fetch("./data/index.json", { cache: "no-store" });
@@ -1741,15 +1762,9 @@
         .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}（${s.count} 門）</option>`)
         .join("");
 
-      let initialSemes = indexData.defaultSemester;
-      try {
-        const last = localStorage.getItem(STORAGE_PREFIX + "last_semes");
-        if (last && indexData.semesters.some((s) => s.id === last)) {
-          initialSemes = last;
-        }
-      } catch {
-        // ignore
-      }
+      const initialSemes =
+        indexData.defaultSemester ||
+        (Array.isArray(indexData.semesters) && indexData.semesters[0] ? indexData.semesters[0].id : "");
       semesSel.value = initialSemes;
       await loadSemesterCatalog(initialSemes);
     } catch (err) {

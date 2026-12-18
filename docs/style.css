@@ -744,6 +744,9 @@ body {
   padding: 6px 8px;
   margin-bottom: 4px;
   line-height: 1.35;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
@@ -853,7 +856,8 @@ body {
   border-color: var(--primary);
 }
 
-.day-chip:has(input:checked) {
+.day-chip:has(input:checked),
+.day-chip.is-checked {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
@@ -915,7 +919,8 @@ body {
   color: var(--primary);
 }
 
-.period-chip:has(input:checked) {
+.period-chip:has(input:checked),
+.period-chip.is-checked {
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary);
@@ -1264,6 +1269,11 @@ body {
     font-size: 10px;
   }
 
+  .tt-status-select {
+    font-size: 10px;
+    padding: 2px 3px;
+  }
+
   /* 搜尋結果表格：手機版轉為卡片式排版 */
   .table-wrap {
     overflow-x: visible;
@@ -1603,9 +1613,39 @@ body {
   border-color: rgba(96, 165, 250, 0.35);
 }
 
+
 :root[data-theme="dark"] .switch-pill:has(input:checked),
 :root[data-theme="dark"] .filter-pill:has(input:checked) {
-  border-color: rgba(129, 140, 248, 0.5);
+  background: rgba(99, 102, 241, 0.28);
+  border-color: #818cf8;
+  color: #e0e7ff;
+}
+
+:root[data-theme="dark"] .day-chip:has(input:checked),
+:root[data-theme="dark"] .day-chip.is-checked {
+  background: #6366f1;
+  border-color: #818cf8;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.45);
+}
+
+:root[data-theme="dark"] .period-chip {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+}
+
+:root[data-theme="dark"] .period-chip:hover {
+  border-color: #818cf8;
+  color: #c7d2fe;
+}
+
+:root[data-theme="dark"] .period-chip:has(input:checked),
+:root[data-theme="dark"] .period-chip.is-checked {
+  background: #4f46e5;
+  border-color: #818cf8;
+  color: #ffffff;
+  font-weight: 700;
 }
 
 :root[data-theme="dark"] .stust-cell-empty:hover {
@@ -2083,6 +2123,13 @@ body {
   border: 1px solid rgba(15, 23, 42, 0.16);
   background: rgba(255, 255, 255, 0.85);
   color: #0f172a;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tt-status-select {
+  width: 100%;
+  text-overflow: ellipsis;
 }
 
 .tt-status-select.status-passed,
