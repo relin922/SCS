@@ -541,6 +541,522 @@
     });
   }
 
+
+  // ============================================================================
+  // 畢業門檻與學分檢核（預設電機控晶 128 學分規則，支援自訂與 localStorage 保存）
+  // ============================================================================
+
+  const GRAD_STORAGE_KEY = "stust_grad_v1";
+
+  const DEFAULT_GRAD_RULES = {
+    totalTarget: 128,
+    geTarget: 25,
+    geBasicTarget: 18,
+    geCatTarget: 7,
+    capArts: 4,
+    capSocial: 2,
+    capPractice: 7,
+    majorReqTarget: 66,
+    majorOptTarget: 37,
+    capOutDept: 15,
+    minOutDeptCount: 2,
+    hasCrossProgram: false,
+    homeDeptCode: "",
+  };
+
+  const DEFAULT_PRIOR_CREDITS = {
+    geBasic: 0,
+    geArts: 0,
+    geSocial: 0,
+    gePractice: 0,
+    geAnchor: 0,
+    majorReq: 0,
+    inDeptOpt: 0,
+    outDeptOpt: 0,
+    outDeptCount: 0,
+  };
+
+  let gradRules = { ...DEFAULT_GRAD_RULES };
+  let priorCredits = { ...DEFAULT_PRIOR_CREDITS };
+
+  function loadGradConfig() {
+    try {
+      const raw = localStorage.getItem(GRAD_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.rules) {
+        gradRules = { ...DEFAULT_GRAD_RULES, ...parsed.rules };
+      }
+      if (parsed && parsed.prior) {
+        priorCredits = { ...DEFAULT_PRIOR_CREDITS, ...parsed.prior };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveGradConfig() {
+    try {
+      localStorage.setItem(
+        GRAD_STORAGE_KEY,
+        JSON.stringify({ rules: gradRules, prior: priorCredits })
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  function inferHomeDeptCode() {
+    if (gradRules.homeDeptCode) return gradRules.homeDeptCode;
+    if (state.selectedClass && state.catalog) {
+      for (const c of state.catalog.courses) {
+        if (c.deptCode !== GE_DEPT_CODE && c.className === state.selectedClass && c.deptCode) {
+          return c.deptCode;
+        }
+      }
+    }
+    return "";
+  }
+
+  function evaluateGraduation(info) {
+    const homeDept = inferHomeDeptCode();
+    const sem = {
+      geBasic: 0,
+      geArts: 0,
+      geSocial: 0,
+      gePractice: 0,
+      geAnchor: 0,
+      majorReq: 0,
+      inDeptOpt: 0,
+      outDeptOpt: 0,
+      outDeptCount: 0,
+    };
+    const microCourses = [];
+    const groups = {
+      geBasic: [],
+      geCat: [],
+      majorReq: [],
+      inDeptOpt: [],
+      outDeptOpt: [],
+    };
+
+    const allSelected = [...info.enrolledCourses, ...info.simCourses];
+    for (const c of allSelected) {
+      const cr = Number(c.credits || 0);
+      const cname = c.name || "";
+      const cat = c.category || "";
+      const deptName = c.department || "";
+      const ctype = c.type || "";
+
+      if (cname.includes("◎")) {
+        microCourses.push(c);
+      }
+
+      if (c.deptCode === GE_DEPT_CODE) {
+        if (cat.includes("人文藝術")) {
+          sem.geArts += cr;
+          groups.geCat.push(c);
+        } else if (cat.includes("社會科學")) {
+          sem.geSocial += cr;
+          groups.geCat.push(c);
+        } else if (cat.includes("綜合實踐")) {
+          sem.gePractice += cr;
+          groups.geCat.push(c);
+        } else if (cname.includes("大學定錨")) {
+          sem.geAnchor += cr;
+          groups.geCat.push(c);
+        } else {
+          sem.geBasic += cr;
+          groups.geBasic.push(c);
+        }
+        continue;
+      }
+
+      if (ctype.includes("必修")) {
+        const isCommonCenter =
+          ["共同科", "雙語中心", "體育中心", "華語中心"].some((k) => deptName.includes(k)) ||
+          ["01", "14", "15"].includes(c.deptCode);
+        if (isCommonCenter && c.className !== state.selectedClass && (!homeDept || c.deptCode !== homeDept)) {
+          sem.geBasic += cr;
+          groups.geBasic.push(c);
+        } else {
+          sem.majorReq += cr;
+          groups.majorReq.push(c);
+        }
+      } else {
+        if (homeDept && c.deptCode !== homeDept) {
+          sem.outDeptOpt += cr;
+          sem.outDeptCount += 1;
+          groups.outDeptOpt.push(c);
+        } else {
+          sem.inDeptOpt += cr;
+          groups.inDeptOpt.push(c);
+        }
+      }
+    }
+
+    const r = gradRules;
+    const p = priorCredits;
+
+    const rawArts = Number(p.geArts || 0) + sem.geArts;
+    const rawSocial = Number(p.geSocial || 0) + sem.geSocial;
+    const rawPractice = Number(p.gePractice || 0) + sem.gePractice;
+    const rawAnchor = Number(p.geAnchor || 0) + sem.geAnchor;
+
+    const countedArts = Math.min(rawArts, r.capArts);
+    const countedSocial = Math.min(rawSocial, r.capSocial);
+    const countedPractice = Math.min(rawPractice, r.capPractice);
+    const countedAnchor = Math.min(rawAnchor, 1);
+
+    const geBasicTotal = Number(p.geBasic || 0) + sem.geBasic;
+    const geCatRawCounted = countedArts + countedSocial + countedPractice + countedAnchor;
+    const geBasicRecognized = Math.min(geBasicTotal, r.geBasicTarget);
+    const geCatRecognized = Math.min(geCatRawCounted, r.geCatTarget);
+    const geTotalRecognized = Math.min(geBasicRecognized + geCatRecognized, r.geTarget);
+
+    const majorReqTotal = Number(p.majorReq || 0) + sem.majorReq;
+    const majorReqRecognized = Math.min(majorReqTotal, r.majorReqTarget);
+
+    const rawInDeptOpt = Number(p.inDeptOpt || 0) + sem.inDeptOpt;
+    const rawOutDeptOpt = Number(p.outDeptOpt || 0) + sem.outDeptOpt;
+    const countedOutDeptOpt = Math.min(rawOutDeptOpt, r.capOutDept);
+    const majorOptTotal = rawInDeptOpt + countedOutDeptOpt;
+
+    // 專業必修若超修，不影響專業選修；總有效學分以各項可採計學分加總
+    const totalRecognized = geTotalRecognized + majorReqTotal + majorOptTotal;
+
+    const totalOutDeptCount = Number(p.outDeptCount || 0) + sem.outDeptCount;
+    const crossMet = Boolean(r.hasCrossProgram) || totalOutDeptCount >= r.minOutDeptCount;
+
+    const alerts = [];
+    if (rawArts > r.capArts) {
+      alerts.push(`人文藝術領域累計 ${formatCredits(rawArts)} 學分，超過上限，僅採計 ${r.capArts} 學分。`);
+    }
+    if (rawSocial > r.capSocial) {
+      alerts.push(`社會科學領域累計 ${formatCredits(rawSocial)} 學分，超過上限，僅採計 ${r.capSocial} 學分。`);
+    }
+    if (rawPractice > r.capPractice) {
+      alerts.push(`綜合實踐領域累計 ${formatCredits(rawPractice)} 學分，超過上限，僅採計 ${r.capPractice} 學分。`);
+    }
+    if (rawOutDeptOpt > r.capOutDept) {
+      alerts.push(`外系選修累計 ${formatCredits(rawOutDeptOpt)} 學分，超過承認上限，僅採計 ${r.capOutDept} 學分。`);
+    }
+    if (!homeDept) {
+      alerts.push("尚未選擇班級或設定「所屬本系」，目前選修課暫皆歸類為本系專業選修；建議選擇班級或於下方指定本系以準確區分外系選修。");
+    }
+
+    return {
+      homeDept,
+      sem,
+      microCourses,
+      groups,
+      geBasicTotal,
+      rawArts,
+      rawSocial,
+      rawPractice,
+      rawAnchor,
+      countedArts,
+      countedSocial,
+      countedPractice,
+      countedAnchor,
+      geCatRawCounted,
+      geTotalRecognized,
+      majorReqTotal,
+      majorReqRecognized,
+      rawInDeptOpt,
+      rawOutDeptOpt,
+      countedOutDeptOpt,
+      majorOptTotal,
+      totalRecognized,
+      totalOutDeptCount,
+      crossMet,
+      alerts,
+    };
+  }
+
+  function syncGradInputsFromState() {
+    const mapRules = [
+      ["gradTotalTarget", "totalTarget"],
+      ["gradGeTarget", "geTarget"],
+      ["gradGeBasicTarget", "geBasicTarget"],
+      ["gradGeCatTarget", "geCatTarget"],
+      ["gradCapArts", "capArts"],
+      ["gradCapSocial", "capSocial"],
+      ["gradCapPractice", "capPractice"],
+      ["gradMajorReqTarget", "majorReqTarget"],
+      ["gradMajorOptTarget", "majorOptTarget"],
+      ["gradCapOutDept", "capOutDept"],
+      ["gradMinOutDeptCount", "minOutDeptCount"],
+    ];
+    for (const [elId, key] of mapRules) {
+      const el = document.getElementById(elId);
+      if (el) el.value = gradRules[key];
+    }
+    const chkCross = document.getElementById("gradHasCrossProgram");
+    if (chkCross) chkCross.checked = Boolean(gradRules.hasCrossProgram);
+
+    const homeSel = document.getElementById("gradHomeDept");
+    if (homeSel && state.catalog) {
+      const nonGe = state.catalog.facets.departments.filter(([code]) => code !== GE_DEPT_CODE);
+      const inferred = inferHomeDeptCode();
+      const inferredLabel = inferred
+        ? (nonGe.find(([c]) => c === inferred)?.[1] || inferred)
+        : "尚未選擇班級";
+      homeSel.innerHTML =
+        `<option value="">自動依所選班級（${escapeHtml(inferredLabel)}）</option>` +
+        nonGe
+          .map(([code, name]) => `<option value="${escapeHtml(code)}">[${escapeHtml(code)}] ${escapeHtml(name)}</option>`)
+          .join("");
+      homeSel.value = gradRules.homeDeptCode || "";
+    }
+
+    const mapPrior = [
+      ["priorGeBasic", "geBasic"],
+      ["priorGeArts", "geArts"],
+      ["priorGeSocial", "geSocial"],
+      ["priorGePractice", "gePractice"],
+      ["priorGeAnchor", "geAnchor"],
+      ["priorMajorReq", "majorReq"],
+      ["priorInDeptOpt", "inDeptOpt"],
+      ["priorOutDeptOpt", "outDeptOpt"],
+      ["priorOutDeptCount", "outDeptCount"],
+    ];
+    for (const [elId, key] of mapPrior) {
+      const el = document.getElementById(elId);
+      if (el) el.value = priorCredits[key];
+    }
+  }
+
+  function renderGradTile(title, current, target, subText, unit = "學分") {
+    const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 100;
+    const isDone = current >= target;
+    const diff = Math.max(0, target - current);
+    const statusText = isDone ? "✓ 已完成" : `尚缺 ${formatCredits(diff)} ${unit}`;
+    return `
+      <div class="grad-tile ${isDone ? "done" : ""}">
+        <div class="grad-tile-top">
+          <span>${escapeHtml(title)}</span>
+          <span class="grad-status-tag ${isDone ? "done" : "pending"}">${statusText}</span>
+        </div>
+        <div class="grad-tile-num">${formatCredits(current)} / ${formatCredits(target)} ${unit}</div>
+        <div class="grad-bar-track"><div class="grad-bar-fill" style="width:${pct}%;"></div></div>
+        <div class="grad-tile-sub">${subText}</div>
+      </div>
+    `;
+  }
+
+  function renderGraduationSection(info) {
+    const section = document.getElementById("gradSection");
+    if (!section || !state.catalog) return;
+
+    const g = evaluateGraduation(info);
+    const r = gradRules;
+
+    const totalDone = g.totalRecognized >= r.totalTarget;
+    const geDone = g.geTotalRecognized >= r.geTarget;
+    const majorReqDone = g.majorReqTotal >= r.majorReqTarget;
+    const majorOptDone = g.majorOptTotal >= r.majorOptTarget;
+    const allMet = totalDone && geDone && majorReqDone && majorOptDone && g.crossMet;
+
+    const overallBadge = document.getElementById("gradOverallBadge");
+    if (allMet) {
+      overallBadge.className = "pill pill-green";
+      overallBadge.textContent = "✓ 已達設定畢業門檻";
+    } else {
+      const lackTotal = Math.max(0, r.totalTarget - g.totalRecognized);
+      overallBadge.className = "pill pill-blue";
+      overallBadge.textContent = `總計 ${formatCredits(g.totalRecognized)} / ${r.totalTarget} 學分（尚缺 ${formatCredits(lackTotal)}）`;
+    }
+
+    const doneItems = [];
+    const pendingItems = [];
+    if (geDone) doneItems.push("通識必修");
+    else pendingItems.push(`通識必修尚缺 ${formatCredits(r.geTarget - g.geTotalRecognized)} 學分`);
+
+    if (majorReqDone) doneItems.push("專業必修");
+    else pendingItems.push(`專業必修尚缺 ${formatCredits(r.majorReqTarget - g.majorReqTotal)} 學分`);
+
+    if (majorOptDone) doneItems.push("專業選修");
+    else pendingItems.push(`專業選修尚缺 ${formatCredits(r.majorOptTarget - g.majorOptTotal)} 學分`);
+
+    if (g.crossMet) doneItems.push("跨領域／外系門檻");
+    else pendingItems.push(`跨領域門檻（尚缺 ${Math.max(0, r.minOutDeptCount - g.totalOutDeptCount)} 門外系課或完成學分學程）`);
+
+    const summaryEl = document.getElementById("gradSummaryBanner");
+    summaryEl.innerHTML =
+      `<div><strong>已完成項目：</strong>${doneItems.length ? doneItems.join("、") : "尚無"}</div>` +
+      `<div><strong>尚未完成：</strong>${pendingItems.length ? pendingItems.join("；") : "全部達標！"}</div>`;
+
+    const semGeTotal = g.sem.geBasic + g.sem.geArts + g.sem.geSocial + g.sem.gePractice + g.sem.geAnchor;
+    const semOptTotal = g.sem.inDeptOpt + g.sem.outDeptOpt;
+
+    const tilesHtml = [
+      renderGradTile(
+        "總畢業學分（有效採計）",
+        g.totalRecognized,
+        r.totalTarget,
+        `本學期課表貢獻 ${formatCredits(semGeTotal + g.sem.majorReq + semOptTotal)} 學分`
+      ),
+      renderGradTile(
+        "通識必修",
+        g.geTotalRecognized,
+        r.geTarget,
+        `基礎 ${formatCredits(g.geBasicTotal)}/${r.geBasicTarget} · 分類 ${formatCredits(g.geCatRawCounted)}/${r.geCatTarget}<br/>人文 ${formatCredits(g.countedArts)}/${r.capArts} · 社科 ${formatCredits(g.countedSocial)}/${r.capSocial} · 實踐 ${formatCredits(g.countedPractice)}/${r.capPractice}${g.countedAnchor > 0 ? ` · 定錨 ${formatCredits(g.countedAnchor)}/1` : ""}`
+      ),
+      renderGradTile(
+        "專業必修",
+        g.majorReqTotal,
+        r.majorReqTarget,
+        `本學期課表貢獻 ${formatCredits(g.sem.majorReq)} 學分`
+      ),
+      renderGradTile(
+        "專業選修（含外系）",
+        g.majorOptTotal,
+        r.majorOptTarget,
+        `本系 ${formatCredits(g.rawInDeptOpt)} 學分 ＋ 外系採計 ${formatCredits(g.countedOutDeptOpt)}/${r.capOutDept} 學分`
+      ),
+      (() => {
+        const isDone = g.crossMet;
+        const pct = r.hasCrossProgram
+          ? 100
+          : r.minOutDeptCount > 0
+          ? Math.min(100, Math.round((g.totalOutDeptCount / r.minOutDeptCount) * 100))
+          : 100;
+        const statusTxt = isDone ? "✓ 已達成" : `尚缺 ${Math.max(0, r.minOutDeptCount - g.totalOutDeptCount)} 門`;
+        const mainTxt = r.hasCrossProgram
+          ? "已完成跨領域學分學程"
+          : `外系選修 ${g.totalOutDeptCount} / ${r.minOutDeptCount} 門`;
+        const microTxt = g.microCourses.length > 0
+          ? `本學期含「◎」數位科技微學程：${g.microCourses.length} 門（${g.microCourses.map((c) => escapeHtml(c.name)).join("、")}）`
+          : "本學期課表尚無「◎」數位科技微學程科目";
+        return `
+          <div class="grad-tile ${isDone ? "done" : ""}">
+            <div class="grad-tile-top">
+              <span>跨領域 &amp; ◎微學程</span>
+              <span class="grad-status-tag ${isDone ? "done" : "pending"}">${statusTxt}</span>
+            </div>
+            <div class="grad-tile-num">${mainTxt}</div>
+            <div class="grad-bar-track"><div class="grad-bar-fill" style="width:${pct}%;"></div></div>
+            <div class="grad-tile-sub">${microTxt}</div>
+          </div>
+        `;
+      })(),
+    ].join("");
+    document.getElementById("gradProgressGrid").innerHTML = tilesHtml;
+
+    const alertsEl = document.getElementById("gradAlertsContainer");
+    if (g.alerts.length === 0) {
+      alertsEl.innerHTML = "";
+    } else {
+      alertsEl.innerHTML = g.alerts
+        .map((msg) => `<div class="grad-alert-item">⚠️ ${escapeHtml(msg)}</div>`)
+        .join("");
+    }
+
+    const fmtList = (arr) =>
+      arr.length === 0
+        ? "無"
+        : arr.map((c) => `${escapeHtml(c.name)}(${formatCredits(c.credits)})`).join("、");
+    document.getElementById("gradBreakdownBox").innerHTML = `
+      <div><strong>本學期課表自動歸類明細</strong>（已選＋模擬共 ${info.enrolledCourses.length + info.simCourses.length} 門）：</div>
+      <div>• <strong>基礎通識</strong>（${formatCredits(g.sem.geBasic)} 學分）：${fmtList(g.groups.geBasic)}</div>
+      <div>• <strong>分類通識</strong>（人文 ${formatCredits(g.sem.geArts)} / 社科 ${formatCredits(g.sem.geSocial)} / 實踐 ${formatCredits(g.sem.gePractice)} / 定錨 ${formatCredits(g.sem.geAnchor)}）：${fmtList(g.groups.geCat)}</div>
+      <div>• <strong>專業必修</strong>（${formatCredits(g.sem.majorReq)} 學分）：${fmtList(g.groups.majorReq)}</div>
+      <div>• <strong>本系選修</strong>（${formatCredits(g.sem.inDeptOpt)} 學分）：${fmtList(g.groups.inDeptOpt)}</div>
+      <div>• <strong>外系選修</strong>（${formatCredits(g.sem.outDeptOpt)} 學分，${g.sem.outDeptCount} 門）：${fmtList(g.groups.outDeptOpt)}</div>
+    `;
+  }
+
+  function bindGradEvents() {
+    const ruleInputMap = [
+      ["gradTotalTarget", "totalTarget"],
+      ["gradGeTarget", "geTarget"],
+      ["gradGeBasicTarget", "geBasicTarget"],
+      ["gradGeCatTarget", "geCatTarget"],
+      ["gradCapArts", "capArts"],
+      ["gradCapSocial", "capSocial"],
+      ["gradCapPractice", "capPractice"],
+      ["gradMajorReqTarget", "majorReqTarget"],
+      ["gradMajorOptTarget", "majorOptTarget"],
+      ["gradCapOutDept", "capOutDept"],
+      ["gradMinOutDeptCount", "minOutDeptCount"],
+    ];
+    for (const [elId, key] of ruleInputMap) {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.addEventListener("input", (e) => {
+          const v = Number(e.target.value);
+          gradRules[key] = Number.isFinite(v) && v >= 0 ? v : 0;
+          saveGradConfig();
+          renderGraduationSection(analyzeSchedule());
+        });
+      }
+    }
+
+    const chkCross = document.getElementById("gradHasCrossProgram");
+    if (chkCross) {
+      chkCross.addEventListener("change", (e) => {
+        gradRules.hasCrossProgram = e.target.checked;
+        saveGradConfig();
+        renderGraduationSection(analyzeSchedule());
+      });
+    }
+
+    const homeSel = document.getElementById("gradHomeDept");
+    if (homeSel) {
+      homeSel.addEventListener("change", (e) => {
+        gradRules.homeDeptCode = e.target.value;
+        saveGradConfig();
+        renderGraduationSection(analyzeSchedule());
+      });
+    }
+
+    const priorInputMap = [
+      ["priorGeBasic", "geBasic"],
+      ["priorGeArts", "geArts"],
+      ["priorGeSocial", "geSocial"],
+      ["priorGePractice", "gePractice"],
+      ["priorGeAnchor", "geAnchor"],
+      ["priorMajorReq", "majorReq"],
+      ["priorInDeptOpt", "inDeptOpt"],
+      ["priorOutDeptOpt", "outDeptOpt"],
+      ["priorOutDeptCount", "outDeptCount"],
+    ];
+    for (const [elId, key] of priorInputMap) {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.addEventListener("input", (e) => {
+          const v = Number(e.target.value);
+          priorCredits[key] = Number.isFinite(v) && v >= 0 ? v : 0;
+          saveGradConfig();
+          renderGraduationSection(analyzeSchedule());
+        });
+      }
+    }
+
+    const btnReset = document.getElementById("btnResetGradDefault");
+    if (btnReset) {
+      btnReset.addEventListener("click", () => {
+        gradRules = { ...DEFAULT_GRAD_RULES };
+        saveGradConfig();
+        syncGradInputsFromState();
+        renderGraduationSection(analyzeSchedule());
+        showToast("已套用電機控晶 128 學分畢業門檻預設");
+      });
+    }
+
+    const btnClearPrior = document.getElementById("btnClearPriorCredits");
+    if (btnClearPrior) {
+      btnClearPrior.addEventListener("click", () => {
+        priorCredits = { ...DEFAULT_PRIOR_CREDITS };
+        saveGradConfig();
+        syncGradInputsFromState();
+        renderGraduationSection(analyzeSchedule());
+        showToast("已歸零先前已修學分");
+      });
+    }
+  }
+
   function renderAll() {
     if (!state.catalog) return;
     const info = analyzeSchedule();
