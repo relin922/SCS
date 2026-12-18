@@ -722,21 +722,23 @@ body {
   position: relative;
 }
 
-.stust-cell-empty:hover {
-  background: #f5f7ff;
-}
+@media (hover: hover) and (pointer: fine) {
+  .stust-cell-empty:hover {
+    background: #f5f7ff;
+  }
 
-.stust-cell-empty:hover::after {
-  content: "+ 找課";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--primary);
-  opacity: 0.75;
+  .stust-cell-empty:hover::after {
+    content: "+ 找課";
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary);
+    opacity: 0.75;
+  }
 }
 
 .stust-card {
@@ -1648,8 +1650,10 @@ body {
   font-weight: 700;
 }
 
-:root[data-theme="dark"] .stust-cell-empty:hover {
-  background: rgba(99, 102, 241, 0.12);
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="dark"] .stust-cell-empty:hover {
+    background: rgba(99, 102, 241, 0.12);
+  }
 }
 
 :root[data-theme="dark"] .stust-enrolled {
@@ -2223,8 +2227,10 @@ body {
   opacity: 0.95;
 }
 
-.stust-cell-empty.stust-cell-selected:hover::after {
-  content: "✕ 取消選取";
+@media (hover: hover) and (pointer: fine) {
+  .stust-cell-empty.stust-cell-selected:hover::after {
+    content: "✕ 取消選取";
+  }
 }
 
 :root[data-theme="dark"] .stust-cell-empty.stust-cell-selected {
@@ -2345,4 +2351,61 @@ body {
 :root[data-theme="dark"] .grad-sem-badge.has-data {
   background: rgba(16, 185, 129, 0.22);
   color: #6ee7b7;
+}
+
+
+/* ================= V16: grad-sem-header 勾選切換樣式 ================= */
+.grad-sem-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.grad-sem-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 700;
+}
+
+.grad-sem-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.grad-sem-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.grad-sem-status-pill.is-included {
+  background: rgba(16, 185, 129, 0.15);
+  color: #065f46;
+}
+
+.grad-sem-status-pill.is-excluded {
+  background: var(--border);
+  color: var(--muted);
+}
+
+.grad-sem-card.is-excluded .grad-course-row {
+  opacity: 0.55;
+}
+
+:root[data-theme="dark"] .grad-sem-status-pill.is-included {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .grad-sem-status-pill.is-excluded {
+  background: #1e293b;
+  color: #94a3b8;
 }

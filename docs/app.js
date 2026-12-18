@@ -720,46 +720,10 @@
     return new Set(semList.filter((s) => !isLatestSemester(s.id)).map((s) => s.id));
   }
 
-  function renderGradSemesterSelector() {
-    const box = document.getElementById("gradSemesterCheckboxes");
-    if (!box) return;
-    const semList = getSavedSemestersList();
-    const selectedSet = getEffectiveIncludedSemesters();
-
-    box.innerHTML = semList
-      .map((sem) => {
-        const saved = readSavedSemesRaw(sem.id);
-        const count = saved ? new Set([...saved.enrolledIds, ...saved.simIds]).size : 0;
-        const checked = selectedSet.has(sem.id);
-        const latestBadge = isLatestSemester(sem.id) ? '<span class="grad-sem-badge">最新</span>' : "";
-        const countBadge =
-          count > 0
-            ? `<span class="grad-sem-badge has-data">${count} 門</span>`
-            : '<span class="grad-sem-badge">無紀錄</span>';
-        return `<label class="grad-sem-chip${checked ? " is-checked" : ""}"><input type="checkbox" data-grad-sem="${escapeHtml(sem.id)}" ${checked ? "checked" : ""} /><span>${escapeHtml(sem.label)}</span>${latestBadge}${countBadge}</label>`;
-      })
-      .join("");
-
-    box.querySelectorAll("input[data-grad-sem]").forEach((inp) => {
-      inp.addEventListener("change", async (e) => {
-        const sid = e.target.dataset.gradSem;
-        const nextSet = getEffectiveIncludedSemesters();
-        if (e.target.checked) nextSet.add(sid);
-        else nextSet.delete(sid);
-        gradRules.includedSemesters = Array.from(nextSet);
-        saveGradConfig();
-        await ensureSavedCatalogsLoaded();
-        renderGraduationModal();
-      });
-    });
-  }
-
   async function ensureSavedCatalogsLoaded() {
     const semList = getSavedSemestersList();
-    const includedSet = getEffectiveIncludedSemesters();
     const toFetch = [];
     for (const sem of semList) {
-      if (!includedSet.has(sem.id)) continue;
       const saved = readSavedSemesRaw(sem.id);
       if (!saved) continue;
       const hasCourses = saved.enrolledIds.length > 0 || saved.simIds.length > 0;
@@ -870,12 +834,12 @@
 
     const includedSet = getEffectiveIncludedSemesters();
     for (const sem of semList) {
-      if (!includedSet.has(sem.id)) continue;
       const saved = readSavedSemesRaw(sem.id);
       if (!saved) continue;
       const cat = sem.id === state.activeSemes ? state.catalog : state.catalogCache[sem.id];
       if (!cat) continue;
 
+      const isIncluded = includedSet.has(sem.id);
       const cMap = new Map(cat.courses.map((c) => [c.id, c]));
       const seen = new Set();
       const semCourses = [];
@@ -897,6 +861,8 @@
           isMicro: clsInfo.isMicro,
         });
 
+        if (!isIncluded) continue;
+
         if (status === "failed") {
           failedCount += 1;
           continue;
@@ -916,6 +882,8 @@
         semesterRecords.push({
           semId: sem.id,
           semLabel: sem.label,
+          included: isIncluded,
+          isLatest: isLatestSemester(sem.id),
           courses: semCourses,
         });
       }
@@ -1053,7 +1021,7 @@
     const chkCross = document.getElementById("gradHasCrossProgram");
     if (chkCross) chkCross.checked = Boolean(gradRules.hasCrossProgram);
 
-    renderGradSemesterSelector();
+
 
     setVal("priorGeBasic", priorCredits.geBasic);
     setVal("priorGeArts", priorCredits.geArts);
@@ -1219,16 +1187,35 @@
               `;
             })
             .join("");
+          const latestTag = rec.isLatest ? ' <span class="grad-sem-badge">最新</span>' : "";
           return `
-            <div class="grad-sem-card">
+            <div class="grad-sem-card${rec.included ? "" : " is-excluded"}">
               <div class="grad-sem-header">
-                <span>${escapeHtml(rec.semLabel)}（共 ${rec.courses.length} 門）</span>
+                <label class="grad-sem-toggle">
+                  <input type="checkbox" class="grad-sem-chk" data-grad-sem-id="${escapeHtml(rec.semId)}" ${rec.included ? "checked" : ""} />
+                  <span>${escapeHtml(rec.semLabel)}（共 ${rec.courses.length} 門）</span>${latestTag}
+                </label>
+                <span class="grad-sem-status-pill ${rec.included ? "is-included" : "is-excluded"}">
+                  ${rec.included ? "已納入統計" : "未納入統計"}
+                </span>
               </div>
               ${rows}
             </div>
           `;
         })
         .join("");
+
+      breakdownBox.querySelectorAll("input[data-grad-sem-id]").forEach((inp) => {
+        inp.addEventListener("change", (e) => {
+          const sid = e.target.dataset.gradSemId;
+          const nextSet = getEffectiveIncludedSemesters();
+          if (e.target.checked) nextSet.add(sid);
+          else nextSet.delete(sid);
+          gradRules.includedSemesters = Array.from(nextSet);
+          saveGradConfig();
+          renderGraduationModal();
+        });
+      });
 
       breakdownBox.querySelectorAll("select[data-course-status-id]").forEach((sel) => {
         sel.addEventListener("change", (e) => {
@@ -1557,7 +1544,9 @@
         }
         state.page = 1;
         renderDayPeriodUI();
+        syncTimetableEmptySelections();
         renderSearchResults();
+        if (typeof target.blur === "function") target.blur();
         showToast(`${nowSelected ? "已選取空堂" : "已取消空堂"}：${DAY_NAMES[d]} 第 ${p} 節`);
       });
     });

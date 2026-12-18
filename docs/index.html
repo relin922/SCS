@@ -269,17 +269,7 @@
       </div>
 
       <div class="modal-body">
-        <div class="grad-sem-selector-box">
-          <div class="grad-sem-selector-head">
-            <span class="grad-sem-selector-title">選擇要納入統計的學期課表</span>
-            <div class="grad-sem-selector-actions">
-              <button id="btnGradSemPast" type="button" class="btn-link">僅選過往學期</button>
-              <button id="btnGradSemAll" type="button" class="btn-link">全選</button>
-              <button id="btnGradSemNone" type="button" class="btn-link">全不選</button>
-            </div>
-          </div>
-          <div id="gradSemesterCheckboxes" class="grad-sem-chip-row"></div>
-        </div>
+
         <div class="grad-panel">
           <h3 class="grad-sub-title">1. 畢業門檻設定（可依個人系所修改，將自動儲存）</h3>
           <div class="grad-form-grid grad-core-grid">
@@ -400,6 +390,14 @@
 
         <details id="detailsGradSemesters" class="accordion accordion-divider" open>
           <summary>各學期帶入課表與修課狀態明細（可直接編輯）</summary>
+          <div class="grad-sem-selector-head" style="margin-bottom:8px;">
+            <span class="grad-sem-selector-title">各學期課程明細（勾選學期標題即可納入或排除統計）</span>
+            <div class="grad-sem-selector-actions">
+              <button id="btnGradSemPast" type="button" class="btn-link">僅選過往學期</button>
+              <button id="btnGradSemAll" type="button" class="btn-link">全選</button>
+              <button id="btnGradSemNone" type="button" class="btn-link">全不選</button>
+            </div>
+          </div>
           <div id="gradBreakdownBox" class="grad-breakdown-box"></div>
         </details>
       </div>
