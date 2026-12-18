@@ -413,7 +413,7 @@
     }
     container.innerHTML = `
       <span>第 ${state.page} / ${totalPages} 頁（顯示 ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} 筆）</span>
-      <div style="display:flex;gap:6px;">
+      <div class="pagination-actions">
         <button class="btn btn-secondary btn-sm" type="button" data-page-dir="prev" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>
         <button class="btn btn-secondary btn-sm" type="button" data-page-dir="next" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button>
       </div>
@@ -1424,7 +1424,7 @@
               <div class="sim-item-title">${escapeHtml(sc.name)}</div>
               <div class="sim-item-meta">${escapeHtml(sc.id)} · ${formatCredits(sc.credits)} 學分 · ${escapeHtml(sc.timeDisplay)}</div>
             </div>
-            <button type="button" class="btn btn-danger-outline" data-rm-sim="${escapeHtml(sc.id)}" title="移除此模擬課">✕</button>
+            <button type="button" class="btn btn-danger-outline sim-rm-btn" data-rm-sim="${escapeHtml(sc.id)}" title="移除此模擬課" aria-label="移除此模擬課">✕</button>
           </div>`
         )
         .join("");
@@ -1712,9 +1712,9 @@
             <div>${escapeHtml(c.teacher || "—")}</div>
             <div>${escapeHtml(c.timeDisplay)}</div>
             <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div class="detail-actions">
               ${statusSelHtml}
-              <button type="button" class="btn btn-danger-outline" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button>
             </div>
           </div>
         `;
@@ -1786,7 +1786,7 @@
               <div>${escapeHtml(c.teacher || "—")}</div>
               <div>${escapeHtml(c.timeDisplay)}</div>
               <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
-              <div><button type="button" class="btn btn-primary btn-sm" data-add-enrolled="${escapeHtml(c.id)}">加入</button></div>
+              <div class="detail-actions"><button type="button" class="btn btn-primary btn-sm" data-add-enrolled="${escapeHtml(c.id)}">加入</button></div>
             </div>
           `;
         })

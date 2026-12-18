@@ -292,10 +292,13 @@
               <span>外系選修至少 (門)</span>
               <input id="gradMinOutDeptCount" class="input-control" type="number" min="0" step="1" />
             </label>
-            <label class="chk-item grad-cross-chk" style="align-self:end;padding-bottom:6px;">
-              <input id="gradHasCrossProgram" type="checkbox" />
-              <span>已完成跨領域學分學程</span>
-            </label>
+            <div class="grad-field">
+              <span>跨領域條件</span>
+              <label class="grad-cross-box">
+                <input id="gradHasCrossProgram" type="checkbox" />
+                <span>已完成跨領域學分學程</span>
+              </label>
+            </div>
           </div>
 
           <details id="detailsGradAdvanced" class="accordion accordion-divider">
