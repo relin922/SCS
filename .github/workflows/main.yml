@@ -6,6 +6,11 @@ on:
     - cron: "0 4 * * 0"
   workflow_dispatch:
     inputs:
+      skip_scrape:
+        description: "跳過抓取課表（僅重新部署現有靜態網頁）"
+        type: boolean
+        required: false
+        default: false
       semes:
         description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 8 個學期）"
         required: false
@@ -42,7 +47,9 @@ jobs:
       - name: 判斷本次是否需要執行爬蟲
         id: should_scrape
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.skip_scrape }}" = "true" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           elif [ ! -f "docs/data/index.json" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
