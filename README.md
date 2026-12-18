@@ -1,4 +1,6 @@
-# 南臺科大開課總表查詢與排課工具
+# 開課總表查詢與排課工具
+
+https://relin922.github.io/SCS/ 
 
 給南臺科技大學學生用的純靜態排課與總表查詢網站，資料來源為學校[開課總表系統](https://webap.stust.edu.tw/courinfo/)。
 
@@ -83,5 +85,3 @@ python -m http.server 8000 -d docs
 
 - 課程時間、學分與開課異動以南臺科技大學官方選課系統公告為準，本工具僅供排課參考。
 - 爬蟲已加入請求延遲與內容比對機制，請避免把 `--delay` 調得過低造成學校伺服器負擔。
-
-Co-Authored-By: Claude <noreply@anthropic.com>
