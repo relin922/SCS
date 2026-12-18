@@ -2,18 +2,18 @@ name: 更新南臺開課總表並部署至 GitHub Pages
 
 on:
   schedule:
-    # 每天台灣時間中午 12:00（UTC 04:00）自動檢查並更新總表
-    - cron: "0 4 * * *"
+    # 每週日台灣時間中午 12:00（UTC 04:00）自動檢查並更新總表
+    - cron: "0 4 * * 0"
   workflow_dispatch:
     inputs:
       semes:
-        description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 2 個學期）"
+        description: "指定單一學期代碼（例如 115-1；留空則自動抓最新 8 個學期）"
         required: false
         default: ""
       count:
-        description: "未指定學期時抓取最新幾個學期（預設 2）"
+        description: "未指定學期時抓取最新幾個學期（預設 8）"
         required: false
-        default: "2"
+        default: "8"
       force:
         description: "強制覆寫 JSON（即使課程資料無異動也更新時間戳）"
         type: boolean
@@ -83,7 +83,7 @@ jobs:
           if [ -n "$INPUT_SEMES" ]; then
             python scraper/scrape.py --out-dir docs/data --semes "$INPUT_SEMES" $FORCE_FLAG
           else
-            CNT="${INPUT_COUNT:-2}"
+            CNT="${INPUT_COUNT:-8}"
             python scraper/scrape.py --out-dir docs/data --count "$CNT" $FORCE_FLAG
           fi
 
@@ -95,6 +95,7 @@ jobs:
           git add docs/data/
           if ! git diff --staged --quiet; then
             git commit -m "chore: 自動更新南臺開課總表資料"
+            git pull --rebase -X theirs
             git push
           else
             echo "總表資料無異動，略過 commit"
