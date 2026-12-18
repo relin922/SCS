@@ -11,7 +11,7 @@ import random
 import re
 import time
 import unicodedata
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urljoin
@@ -61,6 +61,7 @@ GRADE_CHAR_MAP: dict[str, int] = {
     "七": 7,
 }
 
+FULLWIDTH_DIGIT_TRANS = str.maketrans("０１２３４５６７８９", "0123456789")
 TZ_TAIPEI = timezone(timedelta(hours=8))
 
 
@@ -87,23 +88,25 @@ def normalize_search_key(text: Optional[str]) -> str:
     return s
 
 
-def parse_credits(raw: str) -> int | float:
-    s = normalize_text(raw)
+def parse_credits(raw: Optional[str]) -> int | float:
+    s = normalize_text(raw).translate(FULLWIDTH_DIGIT_TRANS).replace("．", ".")
     try:
         val = float(s)
+        if val < 0:
+            return 0
         return int(val) if val.is_integer() else round(val, 2)
     except (ValueError, TypeError):
         return 0
 
 
 def parse_grade(class_name: str, dept_code: str) -> Optional[int]:
-    """從班級名稱推斷年級；通識教育中心（13）固定回傳 None。"""
+    """從班級名稱推斷年級；通識教育中心（13）與合開課程固定回傳 None。"""
     if dept_code == GE_DEPT_CODE:
         return None
     s = normalize_text(class_name)
     if not s or "合開" in s:
         return None
-    m = re.search(r"([一二三四五六七])(?:[甲乙丙丁戊己庚辛A-Za-z]|班|$)", s)
+    m = re.search(r"([一二三四五六七])(?:[甲乙丙丁戊己庚辛壬癸A-Za-z]|班|$)", s)
     if m:
         return GRADE_CHAR_MAP.get(m.group(1))
     m2 = re.search(r"[碩博]([一二三四])", s)
@@ -112,18 +115,19 @@ def parse_grade(class_name: str, dept_code: str) -> Optional[int]:
     return None
 
 
-def parse_raw_time(raw_time: str) -> list[dict[str, int]]:
+def parse_raw_time(raw_time: Optional[str]) -> list[dict[str, int]]:
     """
-    解析原始時間字串（支援 一二三四五六日天、星期/週/周、單節與 -/~/～ 區間），
+    解析原始時間字串（支援 一二三四五六日天、星期/週/周、第X節、全形數字、單節與 -/~/～/－ 區間），
     嚴格過濾南臺有效節次（排除第 10 節），回傳排序去重後的 slots。
     """
-    s = normalize_text(raw_time)
+    s = normalize_text(raw_time).translate(FULLWIDTH_DIGIT_TRANS)
     if not s:
         return []
 
     s = re.sub(r"(星期|週|周)", "", s)
+    s = re.sub(r"[第節]", " ", s)
     s = re.sub(r"[()\[\]【】{}.,，、/;；:：]+", " ", s)
-    s = re.sub(r"\s*([-~～])\s*", r"\1", s)
+    s = re.sub(r"\s*([-~～－–—])\s*", r"\1", s)
     s = re.sub(r"([一二三四五六日天])(?=\d)", r"\1 ", s)
     s = re.sub(r"(\d)(?=[一二三四五六日天])", r"\1 ", s)
 
@@ -137,7 +141,7 @@ def parse_raw_time(raw_time: str) -> list[dict[str, int]]:
         if current_day is None:
             continue
 
-        m_range = re.fullmatch(r"(\d{1,2})[-~～](\d{1,2})", token)
+        m_range = re.fullmatch(r"(\d{1,2})[-~～－–—](\d{1,2})", token)
         if m_range:
             start_p = int(m_range.group(1))
             end_p = int(m_range.group(2))
@@ -163,6 +167,8 @@ def format_slots(slots: list[dict[str, int]]) -> str:
         d, p = sl["day"], sl["period"]
         if p in VALID_PERIOD_SET:
             by_day.setdefault(d, []).append(p)
+    if not by_day:
+        return "無排課節次"
     parts: list[str] = []
     for d in sorted(by_day.keys()):
         periods = sorted(set(by_day[d]))
@@ -180,9 +186,21 @@ def format_slots(slots: list[dict[str, int]]) -> str:
 
 
 def is_safe_http_url(url: Optional[str]) -> bool:
-    if not url:
+    if not url or not isinstance(url, str):
         return False
     return url.startswith("https://") or url.startswith("http://")
+
+
+def semester_sort_key(semes_id: str, order_map: dict[str, int]) -> tuple[int, int, int, str]:
+    """
+    優先依學校下拉選單順序排序；若不在選單中（舊學期），則依「學年度 DESC、學期 DESC」排在後方。
+    """
+    if semes_id in order_map:
+        return (0, order_map[semes_id], 0, semes_id)
+    m = re.match(r"^(\d+)-(\d+)$", semes_id.strip())
+    if m:
+        return (1, -int(m.group(1)), -int(m.group(2)), semes_id)
+    return (2, 0, 0, semes_id)
 
 
 def _extract_hidden_fields(soup: BeautifulSoup) -> dict[str, str]:
@@ -209,7 +227,7 @@ def _request_with_retry(
     url: str,
     data: Optional[dict[str, str]] = None,
     max_retries: int = 3,
-    timeout: int = 25,
+    timeout: tuple[int, int] = (10, 25),
 ) -> requests.Response:
     last_err: Optional[Exception] = None
     for attempt in range(max_retries):
@@ -292,7 +310,7 @@ def _parse_course_table(
         grade = parse_grade(class_name, dept_code)
 
         name_lower = name.lower()
-        is_winter = name.startswith("[寒]")
+        is_winter = name.startswith("[寒]") or name.startswith("［寒］")
         is_advisor = "導師時間" in name
         is_ai_mirror = "(ai鏡像)" in name_lower or "（ai鏡像）" in name_lower
         search_blob = " ".join([cid, name, teacher, class_name, dept_name, category])
@@ -342,17 +360,22 @@ def fetch_semester_list(session: requests.Session) -> tuple[list[tuple[str, str]
     if not semes_options:
         raise RuntimeError("學校系統未回傳任何有效學年期選項。")
 
-    return semes_options[:10], hidden0
+    return semes_options, hidden0
 
 
 def scrape_one_semester(
     session: requests.Session,
-    hidden0: dict[str, str],
+    hidden0: Optional[dict[str, str]],
     semes_val: str,
     semes_label: str,
     delay: float = 0.3,
 ) -> dict[str, Any]:
     print(f"==> 開始抓取學期：{semes_label} ({semes_val})")
+    if hidden0 is None:
+        _polite_sleep(delay)
+        r_init = _request_with_retry(session, "GET", BASE_URL)
+        hidden0 = _extract_hidden_fields(BeautifulSoup(r_init.text, "html.parser"))
+
     _polite_sleep(delay)
     payload_semes = dict(hidden0)
     payload_semes.update(
@@ -420,7 +443,7 @@ def scrape_one_semester(
 
         visited_pages = {1}
         current_page = 1
-        max_pages = 50
+        max_pages = 100
         hidden_page = _extract_hidden_fields(soup_page)
 
         while len(visited_pages) < max_pages:
@@ -501,6 +524,15 @@ def catalog_content_equal(old_cat: dict[str, Any], new_cat: dict[str, Any]) -> b
     )
 
 
+def build_semester_meta(catalog: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": catalog["semester"],
+        "label": catalog["semesterLabel"],
+        "count": len(catalog.get("courses", [])),
+        "fetchedAt": catalog.get("fetchedAt", ""),
+    }
+
+
 def write_json_atomic(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
@@ -516,92 +548,121 @@ def main() -> None:
     parser.add_argument("--out-dir", default="docs/data", help="JSON 輸出資料夾（預設 docs/data）")
     parser.add_argument("--semes", default="", help="指定單一學期代碼（如 115-1），留空則抓最新 N 個學期")
     parser.add_argument("--count", type=int, default=8, help="未指定 --semes 時抓取前 N 個有效學期（預設 8）")
+    parser.add_argument(
+        "--refresh-latest",
+        type=int,
+        default=0,
+        help="若大於 0，僅重抓最新 N 個學期；其餘較舊學期若本機 JSON 已存在則直接略過（搭配 --force 可強制重抓）",
+    )
     parser.add_argument("--delay", type=float, default=0.3, help="請求間隔秒數（預設 0.3）")
     parser.add_argument("--force", action="store_true", help="即使資料無異動也強制覆寫 JSON 時間戳")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
-    session = requests.Session()
-    session.verify = False
-    session.headers.update(
-        {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/128.0.0.0 Safari/537.36"
-            ),
-            "Referer": BASE_URL,
-            "Origin": ORIGIN_URL,
-        }
-    )
 
-    semes_options, hidden0 = fetch_semester_list(session)
-    semes_map = dict(semes_options)
+    with requests.Session() as session:
+        session.verify = False
+        session.headers.update(
+            {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/128.0.0.0 Safari/537.36"
+                ),
+                "Referer": BASE_URL,
+                "Origin": ORIGIN_URL,
+            }
+        )
 
-    if args.semes.strip():
-        target = args.semes.strip()
-        targets = [(target, semes_map.get(target, target))]
-    else:
-        targets = semes_options[: max(1, args.count)]
+        semes_options, hidden0 = fetch_semester_list(session)
+        semes_map = dict(semes_options)
 
-    # 讀取既有 index.json 以保留其他已抓好的學期資料
-    index_path = out_dir / "index.json"
-    existing_metas: dict[str, dict[str, Any]] = {}
-    if index_path.exists():
-        try:
-            old_index = json.loads(index_path.read_text(encoding="utf-8"))
-            for item in old_index.get("semesters", []):
-                sid = item.get("id")
-                if sid and (out_dir / f"{sid}.json").exists():
-                    existing_metas[sid] = item
-        except Exception:
-            pass
+        if args.semes.strip():
+            target = args.semes.strip()
+            targets = [(target, semes_map.get(target, target))]
+        else:
+            targets = semes_options[: max(1, args.count)]
 
-    succeeded_count = 0
-    changed_count = 0
-    for semes_val, semes_label in targets:
-        try:
-            catalog = scrape_one_semester(
-                session=session,
-                hidden0=hidden0,
-                semes_val=semes_val,
-                semes_label=semes_label,
-                delay=args.delay,
-            )
+        # 讀取既有 index.json 以保留其他已抓好的學期資料
+        index_path = out_dir / "index.json"
+        existing_metas: dict[str, dict[str, Any]] = {}
+        if index_path.exists():
+            try:
+                old_index = json.loads(index_path.read_text(encoding="utf-8"))
+                for item in old_index.get("semesters", []):
+                    sid = item.get("id")
+                    if sid and (out_dir / f"{sid}.json").exists():
+                        existing_metas[sid] = item
+            except Exception as exc:
+                print(f"[警告] 讀取既有 index.json 失敗，將重建索引：{exc}")
+
+        succeeded_count = 0
+        changed_count = 0
+        for idx, (semes_val, semes_label) in enumerate(targets):
             semes_path = out_dir / f"{semes_val}.json"
-            is_unchanged = False
-            if not args.force and semes_path.exists():
+
+            # 可選：跳過已有完整檔案的較舊歷史學期，節省排程時間並減輕校方伺服器負擔
+            if (
+                not args.force
+                and not args.semes.strip()
+                and args.refresh_latest > 0
+                and idx >= args.refresh_latest
+                and semes_path.exists()
+            ):
                 try:
-                    old_cat = json.loads(semes_path.read_text(encoding="utf-8"))
-                    if catalog_content_equal(old_cat, catalog):
-                        is_unchanged = True
+                    cached_cat = json.loads(semes_path.read_text(encoding="utf-8"))
+                    if len(cached_cat.get("courses", [])) >= 100:
+                        if semes_val not in existing_metas:
+                            existing_metas[semes_val] = build_semester_meta(cached_cat)
+                            changed_count += 1
+                        print(f"==> {semes_label}：歷史學期已存在本機快取，略過重抓")
+                        succeeded_count += 1
+                        continue
                 except Exception:
                     pass
 
-            if is_unchanged:
-                print(f"==> {semes_label}：課程資料無異動，保留既有檔案")
-            else:
-                write_json_atomic(semes_path, catalog)
-                existing_metas[semes_val] = {
-                    "id": semes_val,
-                    "label": semes_label,
-                    "count": len(catalog["courses"]),
-                    "fetchedAt": catalog["fetchedAt"],
-                }
-                changed_count += 1
-                print(f"==> 已更新 {semes_label}：共 {len(catalog['courses'])} 門課程")
-            succeeded_count += 1
-        except Exception as exc:
-            print(f"[警告] 抓取學期 {semes_val} 失敗，已略過：{exc}")
+            try:
+                # 僅第一學期沿用初始 hidden0，後續學期重新 GET 取得最新 ViewState 避免過期
+                catalog = scrape_one_semester(
+                    session=session,
+                    hidden0=hidden0 if idx == 0 else None,
+                    semes_val=semes_val,
+                    semes_label=semes_label,
+                    delay=args.delay,
+                )
+                old_cat: Optional[dict[str, Any]] = None
+                is_unchanged = False
+                if not args.force and semes_path.exists():
+                    try:
+                        old_cat = json.loads(semes_path.read_text(encoding="utf-8"))
+                        if catalog_content_equal(old_cat, catalog):
+                            is_unchanged = True
+                    except Exception:
+                        old_cat = None
 
-    if succeeded_count == 0:
+                if is_unchanged and old_cat is not None:
+                    # 若既有 index.json 遺失或未登錄此學期，仍補齊索引中繼資料
+                    if semes_val not in existing_metas:
+                        existing_metas[semes_val] = build_semester_meta(old_cat)
+                        changed_count += 1
+                    print(f"==> {semes_label}：課程資料無異動，保留既有檔案")
+                else:
+                    write_json_atomic(semes_path, catalog)
+                    existing_metas[semes_val] = build_semester_meta(catalog)
+                    changed_count += 1
+                    print(f"==> 已更新 {semes_label}：共 {len(catalog['courses'])} 門課程")
+                succeeded_count += 1
+            except Exception as exc:
+                print(f"[警告] 抓取學期 {semes_val} 失敗，已略過：{exc}")
+
+    if succeeded_count == 0 or not existing_metas:
         raise SystemExit("錯誤：本次未成功抓取任何學期的開課總表！")
 
-    # 依學校下拉選單順序排序學期清單
+    # 依學校下拉選單順序排序學期清單（選單外的舊學期依學年度/學期由新到舊排序）
     order_map = {val: i for i, (val, _) in enumerate(semes_options)}
     sorted_semesters = sorted(
         existing_metas.values(),
-        key=lambda item: (order_map.get(item["id"], 999), item["id"]),
+        key=lambda item: semester_sort_key(item["id"], order_map),
     )
 
     if changed_count > 0 or not index_path.exists() or args.force:
