@@ -43,9 +43,11 @@
     indexData: null,
     activeSemes: null,
     catalog: null,
+    catalogCache: {},
     courseMap: new Map(),
     enrolledIds: [],
     simIds: [],
+    courseStatuses: {}, // { [courseId]: 'passed' | 'failed' | 'pending' }
     classSearchQuery: "",
     selectedClass: "",
     prefillSelfOpt: false,
@@ -152,12 +154,30 @@
   // localStorage 狀態保存（依學期保存）
   // ============================================================================
 
+  function getCourseStatus(courseId, statusesMap = state.courseStatuses) {
+    const val = statusesMap && statusesMap[courseId];
+    if (val === "failed" || val === "pending" || val === "passed") return val;
+    return "passed";
+  }
+
+  function renderStatusSelectHtml(courseId, status, extraClass = "tt-status-select", semesId = "") {
+    const semAttr = semesId ? ` data-status-semes="${escapeHtml(semesId)}"` : "";
+    return `
+      <select class="${extraClass} status-${status}" data-course-status-id="${escapeHtml(courseId)}"${semAttr} title="設定修課狀態">
+        <option value="passed"${status === "passed" ? " selected" : ""}>及格/通過</option>
+        <option value="failed"${status === "failed" ? " selected" : ""}>不及格/未通過</option>
+        <option value="pending"${status === "pending" ? " selected" : ""}>尚未取得</option>
+      </select>
+    `;
+  }
+
   function saveUserState(semes) {
     if (!semes) return;
     try {
       const payload = {
         enrolledIds: state.enrolledIds,
         simIds: state.simIds,
+        courseStatuses: state.courseStatuses,
         selectedClass: state.selectedClass,
         prefillSelfOpt: state.prefillSelfOpt,
         prefillAdvisor: state.prefillAdvisor,
@@ -179,6 +199,10 @@
       const saved = JSON.parse(raw);
       state.enrolledIds = Array.isArray(saved.enrolledIds) ? saved.enrolledIds : [];
       state.simIds = Array.isArray(saved.simIds) ? saved.simIds : [];
+      state.courseStatuses =
+        saved.courseStatuses && typeof saved.courseStatuses === "object"
+          ? { ...saved.courseStatuses }
+          : {};
       state.selectedClass = saved.selectedClass || "";
       state.prefillSelfOpt = Boolean(saved.prefillSelfOpt);
       state.prefillAdvisor = saved.prefillAdvisor !== undefined ? Boolean(saved.prefillAdvisor) : true;
@@ -543,12 +567,12 @@
 
 
   // ============================================================================
-  // 畢業門檻與學分檢核（預設電機控晶 128 學分規則，支援自訂與 localStorage 保存）
+  // 畢業門檻與學分檢核（Topbar Modal + 跨學期課表自動帶入）
   // ============================================================================
 
-  const GRAD_STORAGE_KEY = "stust_grad_v1";
-
+  const GRAD_STORAGE_KEY = "stust_grad_config_v1";
   const DEFAULT_GRAD_RULES = {
+    homeDeptCode: "",
     totalTarget: 128,
     geTarget: 25,
     geBasicTarget: 18,
@@ -556,14 +580,13 @@
     capArts: 4,
     capSocial: 2,
     capPractice: 7,
+    capAnchor: 1,
     majorReqTarget: 66,
     majorOptTarget: 37,
     capOutDept: 15,
     minOutDeptCount: 2,
     hasCrossProgram: false,
-    homeDeptCode: "",
   };
-
   const DEFAULT_PRIOR_CREDITS = {
     geBasic: 0,
     geArts: 0,
@@ -606,21 +629,149 @@
     }
   }
 
+  function getSavedSemestersList() {
+    const semIds = [];
+    const seen = new Set();
+    if (state.indexData && Array.isArray(state.indexData.semesters)) {
+      for (const s of state.indexData.semesters) {
+        if (!seen.has(s.id)) {
+          seen.add(s.id);
+          semIds.push({ id: s.id, label: s.label || s.id });
+        }
+      }
+    }
+    if (state.activeSemes && !seen.has(state.activeSemes)) {
+      seen.add(state.activeSemes);
+      semIds.unshift({
+        id: state.activeSemes,
+        label: (state.catalog && state.catalog.semesterLabel) || state.activeSemes,
+      });
+    }
+    return semIds;
+  }
+
+  function readSavedSemesRaw(semId) {
+    if (semId === state.activeSemes) {
+      return {
+        enrolledIds: state.enrolledIds,
+        simIds: state.simIds,
+        courseStatuses: state.courseStatuses,
+        selectedClass: state.selectedClass,
+      };
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFIX + semId);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return {
+        enrolledIds: Array.isArray(parsed.enrolledIds) ? parsed.enrolledIds : [],
+        simIds: Array.isArray(parsed.simIds) ? parsed.simIds : [],
+        courseStatuses:
+          parsed.courseStatuses && typeof parsed.courseStatuses === "object"
+            ? parsed.courseStatuses
+            : {},
+        selectedClass: parsed.selectedClass || "",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function ensureSavedCatalogsLoaded() {
+    const semList = getSavedSemestersList();
+    const toFetch = [];
+    for (const sem of semList) {
+      const saved = readSavedSemesRaw(sem.id);
+      if (!saved) continue;
+      const hasCourses = saved.enrolledIds.length > 0 || saved.simIds.length > 0;
+      if (hasCourses && !state.catalogCache[sem.id]) {
+        toFetch.push(sem.id);
+      }
+    }
+    if (toFetch.length === 0) return;
+    await Promise.all(
+      toFetch.map(async (sid) => {
+        try {
+          const resp = await fetch(`./data/${encodeURIComponent(sid)}.json`, { cache: "no-store" });
+          if (resp.ok) {
+            state.catalogCache[sid] = await resp.json();
+          }
+        } catch {
+          // 忽略單一學期讀取失敗
+        }
+      })
+    );
+  }
+
   function inferHomeDeptCode() {
     if (gradRules.homeDeptCode) return gradRules.homeDeptCode;
-    if (state.selectedClass && state.catalog) {
-      for (const c of state.catalog.courses) {
-        if (c.deptCode !== GE_DEPT_CODE && c.className === state.selectedClass && c.deptCode) {
+    const tryClass = (cls, cat) => {
+      if (!cls || !cat) return "";
+      for (const c of cat.courses) {
+        if (c.deptCode !== GE_DEPT_CODE && c.className === cls && c.deptCode) {
           return c.deptCode;
         }
+      }
+      return "";
+    };
+    const fromActive = tryClass(state.selectedClass, state.catalog);
+    if (fromActive) return fromActive;
+    for (const sem of getSavedSemestersList()) {
+      const saved = readSavedSemesRaw(sem.id);
+      const cat = state.catalogCache[sem.id];
+      if (saved && saved.selectedClass && cat) {
+        const found = tryClass(saved.selectedClass, cat);
+        if (found) return found;
       }
     }
     return "";
   }
 
-  function evaluateGraduation(info) {
+  function classifyCourseForGrad(c, homeDept) {
+    const credits = Number(c.credits || 0);
+    const nameNorm = normalizeText(c.name || "");
+    const typeStr = c.type || "";
+    const isMicro = nameNorm.includes("◎");
+    const isGe = c.deptCode === GE_DEPT_CODE;
+
+    if (isGe) {
+      const cat = c.category || "";
+      if (nameNorm.includes("大學定錨")) {
+        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro };
+      }
+      if (cat.includes("人文藝術")) {
+        return { bucket: "geArts", bucketLabel: "分類通識・人文藝術", credits, isMicro };
+      }
+      if (cat.includes("社會科學")) {
+        return { bucket: "geSocial", bucketLabel: "分類通識・社會科學", credits, isMicro };
+      }
+      if (cat.includes("綜合實踐")) {
+        return { bucket: "gePractice", bucketLabel: "分類通識・綜合實踐", credits, isMicro };
+      }
+      return { bucket: "geBasic", bucketLabel: "基礎通識", credits, isMicro };
+    }
+
+    if (typeStr.includes("必修")) {
+      if (nameNorm.includes("大學定錨")) {
+        return { bucket: "geAnchor", bucketLabel: "分類通識・大學定錨", credits, isMicro };
+      }
+      if (!homeDept || c.deptCode === homeDept) {
+        return { bucket: "majorReq", bucketLabel: "專業必修", credits, isMicro };
+      }
+      return { bucket: "outDeptOpt", bucketLabel: "外系課程（計入外系選修）", credits, isMicro };
+    }
+
+    if (!homeDept || c.deptCode === homeDept) {
+      return { bucket: "inDeptOpt", bucketLabel: "本系選修", credits, isMicro };
+    }
+    return { bucket: "outDeptOpt", bucketLabel: "外系選修", credits, isMicro };
+  }
+
+  function evaluateGraduation() {
     const homeDept = inferHomeDeptCode();
-    const sem = {
+    const semList = getSavedSemestersList();
+
+    const makeEmptyBucket = () => ({
       geBasic: 0,
       geArts: 0,
       geSocial: 0,
@@ -630,345 +781,442 @@
       inDeptOpt: 0,
       outDeptOpt: 0,
       outDeptCount: 0,
-    };
+    });
+
+    const passedSum = makeEmptyBucket();
+    const pendingSum = makeEmptyBucket();
     const microCourses = [];
-    const groups = {
-      geBasic: [],
-      geCat: [],
-      majorReq: [],
-      inDeptOpt: [],
-      outDeptOpt: [],
-    };
+    const semesterRecords = [];
+    let failedCount = 0;
 
-    const allSelected = [...info.enrolledCourses, ...info.simCourses];
-    for (const c of allSelected) {
-      const cr = Number(c.credits || 0);
-      const cname = c.name || "";
-      const cat = c.category || "";
-      const deptName = c.department || "";
-      const ctype = c.type || "";
+    for (const sem of semList) {
+      const saved = readSavedSemesRaw(sem.id);
+      if (!saved) continue;
+      const cat = sem.id === state.activeSemes ? state.catalog : state.catalogCache[sem.id];
+      if (!cat) continue;
 
-      if (cname.includes("◎")) {
-        microCourses.push(c);
+      const cMap = new Map(cat.courses.map((c) => [c.id, c]));
+      const seen = new Set();
+      const semCourses = [];
+
+      for (const cid of [...saved.enrolledIds, ...saved.simIds]) {
+        if (seen.has(cid)) continue;
+        seen.add(cid);
+        const c = cMap.get(cid);
+        if (!c) continue;
+        const status = getCourseStatus(cid, saved.courseStatuses);
+        const clsInfo = classifyCourseForGrad(c, homeDept);
+
+        semCourses.push({
+          course: c,
+          source: saved.simIds.includes(cid) ? "sim" : "enrolled",
+          status,
+          bucketLabel: clsInfo.bucketLabel,
+          credits: clsInfo.credits,
+          isMicro: clsInfo.isMicro,
+        });
+
+        if (status === "failed") {
+          failedCount += 1;
+          continue;
+        }
+
+        const targetSum = status === "pending" ? pendingSum : passedSum;
+        targetSum[clsInfo.bucket] += clsInfo.credits;
+        if (clsInfo.bucket === "outDeptOpt" && clsInfo.credits > 0) {
+          targetSum.outDeptCount += 1;
+        }
+        if (clsInfo.isMicro) {
+          microCourses.push({ ...c, semLabel: sem.label, status });
+        }
       }
 
-      if (c.deptCode === GE_DEPT_CODE) {
-        if (cat.includes("人文藝術")) {
-          sem.geArts += cr;
-          groups.geCat.push(c);
-        } else if (cat.includes("社會科學")) {
-          sem.geSocial += cr;
-          groups.geCat.push(c);
-        } else if (cat.includes("綜合實踐")) {
-          sem.gePractice += cr;
-          groups.geCat.push(c);
-        } else if (cname.includes("大學定錨")) {
-          sem.geAnchor += cr;
-          groups.geCat.push(c);
-        } else {
-          sem.geBasic += cr;
-          groups.geBasic.push(c);
-        }
-        continue;
-      }
-
-      if (ctype.includes("必修")) {
-        const isCommonCenter =
-          ["共同科", "雙語中心", "體育中心", "華語中心"].some((k) => deptName.includes(k)) ||
-          ["01", "14", "15"].includes(c.deptCode);
-        if (isCommonCenter && c.className !== state.selectedClass && (!homeDept || c.deptCode !== homeDept)) {
-          sem.geBasic += cr;
-          groups.geBasic.push(c);
-        } else {
-          sem.majorReq += cr;
-          groups.majorReq.push(c);
-        }
-      } else {
-        if (homeDept && c.deptCode !== homeDept) {
-          sem.outDeptOpt += cr;
-          sem.outDeptCount += 1;
-          groups.outDeptOpt.push(c);
-        } else {
-          sem.inDeptOpt += cr;
-          groups.inDeptOpt.push(c);
-        }
+      if (semCourses.length > 0) {
+        semesterRecords.push({
+          semId: sem.id,
+          semLabel: sem.label,
+          courses: semCourses,
+        });
       }
     }
 
-    const r = gradRules;
-    const p = priorCredits;
+    const computeTotals = (sumObj) => {
+      const rawGeBasic = Number(priorCredits.geBasic || 0) + sumObj.geBasic;
+      const rawGeArts = Number(priorCredits.geArts || 0) + sumObj.geArts;
+      const rawGeSocial = Number(priorCredits.geSocial || 0) + sumObj.geSocial;
+      const rawGePractice = Number(priorCredits.gePractice || 0) + sumObj.gePractice;
+      const rawGeAnchor = Number(priorCredits.geAnchor || 0) + sumObj.geAnchor;
 
-    const rawArts = Number(p.geArts || 0) + sem.geArts;
-    const rawSocial = Number(p.geSocial || 0) + sem.geSocial;
-    const rawPractice = Number(p.gePractice || 0) + sem.gePractice;
-    const rawAnchor = Number(p.geAnchor || 0) + sem.geAnchor;
+      const effGeArts = Math.min(rawGeArts, gradRules.capArts);
+      const effGeSocial = Math.min(rawGeSocial, gradRules.capSocial);
+      const effGePractice = Math.min(rawGePractice, gradRules.capPractice);
+      const effGeAnchor = Math.min(rawGeAnchor, gradRules.capAnchor);
 
-    const countedArts = Math.min(rawArts, r.capArts);
-    const countedSocial = Math.min(rawSocial, r.capSocial);
-    const countedPractice = Math.min(rawPractice, r.capPractice);
-    const countedAnchor = Math.min(rawAnchor, 1);
+      const effGeCat = effGeArts + effGeSocial + effGePractice + effGeAnchor;
+      const effGeTotal = Math.min(rawGeBasic, gradRules.geBasicTarget) + Math.min(effGeCat, gradRules.geCatTarget);
 
-    const geBasicTotal = Number(p.geBasic || 0) + sem.geBasic;
-    const geCatRawCounted = countedArts + countedSocial + countedPractice + countedAnchor;
-    const geBasicRecognized = Math.min(geBasicTotal, r.geBasicTarget);
-    const geCatRecognized = Math.min(geCatRawCounted, r.geCatTarget);
-    const geTotalRecognized = Math.min(geBasicRecognized + geCatRecognized, r.geTarget);
+      const rawMajorReq = Number(priorCredits.majorReq || 0) + sumObj.majorReq;
+      const rawInDeptOpt = Number(priorCredits.inDeptOpt || 0) + sumObj.inDeptOpt;
+      const rawOutDeptOpt = Number(priorCredits.outDeptOpt || 0) + sumObj.outDeptOpt;
+      const effOutDeptOpt = Math.min(rawOutDeptOpt, gradRules.capOutDept);
+      const effMajorOpt = rawInDeptOpt + effOutDeptOpt;
+      const totalOutDeptCount = Number(priorCredits.outDeptCount || 0) + sumObj.outDeptCount;
 
-    const majorReqTotal = Number(p.majorReq || 0) + sem.majorReq;
-    const majorReqRecognized = Math.min(majorReqTotal, r.majorReqTarget);
+      const grandTotal = effGeTotal + rawMajorReq + effMajorOpt;
+      return {
+        rawGeBasic,
+        rawGeArts,
+        rawGeSocial,
+        rawGePractice,
+        rawGeAnchor,
+        effGeArts,
+        effGeSocial,
+        effGePractice,
+        effGeAnchor,
+        effGeCat,
+        effGeTotal,
+        rawMajorReq,
+        rawInDeptOpt,
+        rawOutDeptOpt,
+        effOutDeptOpt,
+        effMajorOpt,
+        totalOutDeptCount,
+        grandTotal,
+      };
+    };
 
-    const rawInDeptOpt = Number(p.inDeptOpt || 0) + sem.inDeptOpt;
-    const rawOutDeptOpt = Number(p.outDeptOpt || 0) + sem.outDeptOpt;
-    const countedOutDeptOpt = Math.min(rawOutDeptOpt, r.capOutDept);
-    const majorOptTotal = rawInDeptOpt + countedOutDeptOpt;
+    const passedTotals = computeTotals(passedSum);
+    const combinedSum = makeEmptyBucket();
+    for (const k of Object.keys(combinedSum)) {
+      combinedSum[k] = passedSum[k] + pendingSum[k];
+    }
+    const projectedTotals = computeTotals(combinedSum);
 
-    // 專業必修若超修，不影響專業選修；總有效學分以各項可採計學分加總
-    const totalRecognized = geTotalRecognized + majorReqTotal + majorOptTotal;
-
-    const totalOutDeptCount = Number(p.outDeptCount || 0) + sem.outDeptCount;
-    const crossMet = Boolean(r.hasCrossProgram) || totalOutDeptCount >= r.minOutDeptCount;
+    const crossOk =
+      Boolean(gradRules.hasCrossProgram) ||
+      passedTotals.totalOutDeptCount >= gradRules.minOutDeptCount;
+    const projectedCrossOk =
+      Boolean(gradRules.hasCrossProgram) ||
+      projectedTotals.totalOutDeptCount >= gradRules.minOutDeptCount;
 
     const alerts = [];
-    if (rawArts > r.capArts) {
-      alerts.push(`人文藝術領域累計 ${formatCredits(rawArts)} 學分，超過上限，僅採計 ${r.capArts} 學分。`);
+    if (passedTotals.rawGeArts > gradRules.capArts) {
+      alerts.push(`人文藝術領域已修 ${formatCredits(passedTotals.rawGeArts)} 學分，超過上限，僅採計 ${gradRules.capArts} 學分。`);
     }
-    if (rawSocial > r.capSocial) {
-      alerts.push(`社會科學領域累計 ${formatCredits(rawSocial)} 學分，超過上限，僅採計 ${r.capSocial} 學分。`);
+    if (passedTotals.rawGeSocial > gradRules.capSocial) {
+      alerts.push(`社會科學領域已修 ${formatCredits(passedTotals.rawGeSocial)} 學分，超過上限，僅採計 ${gradRules.capSocial} 學分。`);
     }
-    if (rawPractice > r.capPractice) {
-      alerts.push(`綜合實踐領域累計 ${formatCredits(rawPractice)} 學分，超過上限，僅採計 ${r.capPractice} 學分。`);
+    if (passedTotals.rawGePractice > gradRules.capPractice) {
+      alerts.push(`綜合實踐領域已修 ${formatCredits(passedTotals.rawGePractice)} 學分，超過上限，僅採計 ${gradRules.capPractice} 學分。`);
     }
-    if (rawOutDeptOpt > r.capOutDept) {
-      alerts.push(`外系選修累計 ${formatCredits(rawOutDeptOpt)} 學分，超過承認上限，僅採計 ${r.capOutDept} 學分。`);
+    if (passedTotals.rawGeAnchor > gradRules.capAnchor) {
+      alerts.push(`大學定錨已修 ${formatCredits(passedTotals.rawGeAnchor)} 學分，分類通識至多採計 ${gradRules.capAnchor} 學分。`);
     }
-    if (!homeDept) {
-      alerts.push("尚未選擇班級或設定「所屬本系」，目前選修課暫皆歸類為本系專業選修；建議選擇班級或於下方指定本系以準確區分外系選修。");
+    if (passedTotals.rawOutDeptOpt > gradRules.capOutDept) {
+      alerts.push(`外系選修已修 ${formatCredits(passedTotals.rawOutDeptOpt)} 學分，超過上限，至多承認 ${gradRules.capOutDept} 學分。`);
     }
+
+    const totalPendingCredits =
+      pendingSum.geBasic +
+      pendingSum.geArts +
+      pendingSum.geSocial +
+      pendingSum.gePractice +
+      pendingSum.geAnchor +
+      pendingSum.majorReq +
+      pendingSum.inDeptOpt +
+      pendingSum.outDeptOpt;
 
     return {
       homeDept,
-      sem,
+      passedTotals,
+      projectedTotals,
+      totalPendingCredits,
+      failedCount,
+      crossOk,
+      projectedCrossOk,
       microCourses,
-      groups,
-      geBasicTotal,
-      rawArts,
-      rawSocial,
-      rawPractice,
-      rawAnchor,
-      countedArts,
-      countedSocial,
-      countedPractice,
-      countedAnchor,
-      geCatRawCounted,
-      geTotalRecognized,
-      majorReqTotal,
-      majorReqRecognized,
-      rawInDeptOpt,
-      rawOutDeptOpt,
-      countedOutDeptOpt,
-      majorOptTotal,
-      totalRecognized,
-      totalOutDeptCount,
-      crossMet,
+      semesterRecords,
       alerts,
     };
   }
 
   function syncGradInputsFromState() {
-    const mapRules = [
-      ["gradTotalTarget", "totalTarget"],
-      ["gradGeTarget", "geTarget"],
-      ["gradGeBasicTarget", "geBasicTarget"],
-      ["gradGeCatTarget", "geCatTarget"],
-      ["gradCapArts", "capArts"],
-      ["gradCapSocial", "capSocial"],
-      ["gradCapPractice", "capPractice"],
-      ["gradMajorReqTarget", "majorReqTarget"],
-      ["gradMajorOptTarget", "majorOptTarget"],
-      ["gradCapOutDept", "capOutDept"],
-      ["gradMinOutDeptCount", "minOutDeptCount"],
-    ];
-    for (const [elId, key] of mapRules) {
-      const el = document.getElementById(elId);
-      if (el) el.value = gradRules[key];
-    }
-    const chkCross = document.getElementById("gradHasCrossProgram");
-    if (chkCross) chkCross.checked = Boolean(gradRules.hasCrossProgram);
-
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(val ?? 0);
+    };
     const homeSel = document.getElementById("gradHomeDept");
     if (homeSel && state.catalog) {
       const nonGe = state.catalog.facets.departments.filter(([code]) => code !== GE_DEPT_CODE);
       const inferred = inferHomeDeptCode();
-      const inferredLabel = inferred
-        ? (nonGe.find(([c]) => c === inferred)?.[1] || inferred)
-        : "尚未選擇班級";
+      const inferredName = (nonGe.find(([c]) => c === inferred) || [])[1] || "";
       homeSel.innerHTML =
-        `<option value="">自動依所選班級（${escapeHtml(inferredLabel)}）</option>` +
+        `<option value="">自動推斷${inferred ? `（目前：${escapeHtml(inferredName || inferred)}）` : ""}</option>` +
         nonGe
           .map(([code, name]) => `<option value="${escapeHtml(code)}">[${escapeHtml(code)}] ${escapeHtml(name)}</option>`)
           .join("");
       homeSel.value = gradRules.homeDeptCode || "";
     }
 
-    const mapPrior = [
-      ["priorGeBasic", "geBasic"],
-      ["priorGeArts", "geArts"],
-      ["priorGeSocial", "geSocial"],
-      ["priorGePractice", "gePractice"],
-      ["priorGeAnchor", "geAnchor"],
-      ["priorMajorReq", "majorReq"],
-      ["priorInDeptOpt", "inDeptOpt"],
-      ["priorOutDeptOpt", "outDeptOpt"],
-      ["priorOutDeptCount", "outDeptCount"],
-    ];
-    for (const [elId, key] of mapPrior) {
-      const el = document.getElementById(elId);
-      if (el) el.value = priorCredits[key];
-    }
+    setVal("gradTotalTarget", gradRules.totalTarget);
+    setVal("gradGeTarget", gradRules.geTarget);
+    setVal("gradGeBasicTarget", gradRules.geBasicTarget);
+    setVal("gradGeCatTarget", gradRules.geCatTarget);
+    setVal("gradCapArts", gradRules.capArts);
+    setVal("gradCapSocial", gradRules.capSocial);
+    setVal("gradCapPractice", gradRules.capPractice);
+    setVal("gradMajorReqTarget", gradRules.majorReqTarget);
+    setVal("gradMajorOptTarget", gradRules.majorOptTarget);
+    setVal("gradCapOutDept", gradRules.capOutDept);
+    setVal("gradMinOutDeptCount", gradRules.minOutDeptCount);
+    const chkCross = document.getElementById("gradHasCrossProgram");
+    if (chkCross) chkCross.checked = Boolean(gradRules.hasCrossProgram);
+
+    setVal("priorGeBasic", priorCredits.geBasic);
+    setVal("priorGeArts", priorCredits.geArts);
+    setVal("priorGeSocial", priorCredits.geSocial);
+    setVal("priorGePractice", priorCredits.gePractice);
+    setVal("priorGeAnchor", priorCredits.geAnchor);
+    setVal("priorMajorReq", priorCredits.majorReq);
+    setVal("priorInDeptOpt", priorCredits.inDeptOpt);
+    setVal("priorOutDeptOpt", priorCredits.outDeptOpt);
+    setVal("priorOutDeptCount", priorCredits.outDeptCount);
   }
 
   function renderGradTile(title, current, target, subText, unit = "學分") {
+    const done = current >= target;
     const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 100;
-    const isDone = current >= target;
-    const diff = Math.max(0, target - current);
-    const statusText = isDone ? "✓ 已完成" : `尚缺 ${formatCredits(diff)} ${unit}`;
+    const remain = Math.max(0, target - current);
+    const badge = done
+      ? '<span class="grad-status-done">✓ 已完成</span>'
+      : `<span class="grad-status-todo">尚缺 ${formatCredits(remain)} ${unit}</span>`;
     return `
-      <div class="grad-tile ${isDone ? "done" : ""}">
+      <div class="grad-tile ${done ? "is-done" : ""}">
         <div class="grad-tile-top">
-          <span>${escapeHtml(title)}</span>
-          <span class="grad-status-tag ${isDone ? "done" : "pending"}">${statusText}</span>
+          <span class="grad-tile-title">${escapeHtml(title)}</span>
+          ${badge}
         </div>
-        <div class="grad-tile-num">${formatCredits(current)} / ${formatCredits(target)} ${unit}</div>
-        <div class="grad-bar-track"><div class="grad-bar-fill" style="width:${pct}%;"></div></div>
+        <div class="grad-tile-num">
+          <strong>${formatCredits(current)}</strong>
+          <span>/ ${formatCredits(target)} ${unit}</span>
+        </div>
+        <div class="grad-bar"><div class="grad-bar-fill" style="width:${pct}%"></div></div>
         <div class="grad-tile-sub">${subText}</div>
       </div>
     `;
   }
 
-  function renderGraduationSection(info) {
-    const section = document.getElementById("gradSection");
-    if (!section || !state.catalog) return;
+  function renderGraduationModal() {
+    if (!state.catalog) return;
+    syncGradInputsFromState();
+    const res = evaluateGraduation();
+    const p = res.passedTotals;
+    const proj = res.projectedTotals;
 
-    const g = evaluateGraduation(info);
-    const r = gradRules;
+    const allDone =
+      p.grandTotal >= gradRules.totalTarget &&
+      p.effGeTotal >= gradRules.geTarget &&
+      p.rawMajorReq >= gradRules.majorReqTarget &&
+      p.effMajorOpt >= gradRules.majorOptTarget &&
+      res.crossOk;
 
-    const totalDone = g.totalRecognized >= r.totalTarget;
-    const geDone = g.geTotalRecognized >= r.geTarget;
-    const majorReqDone = g.majorReqTotal >= r.majorReqTarget;
-    const majorOptDone = g.majorOptTotal >= r.majorOptTarget;
-    const allMet = totalDone && geDone && majorReqDone && majorOptDone && g.crossMet;
-
-    const overallBadge = document.getElementById("gradOverallBadge");
-    if (allMet) {
-      overallBadge.className = "pill pill-green";
-      overallBadge.textContent = "✓ 已達設定畢業門檻";
+    const badgeEl = document.getElementById("gradOverallBadge");
+    if (allDone) {
+      badgeEl.className = "pill pill-green";
+      badgeEl.textContent = "✓ 已達畢業門檻";
     } else {
-      const lackTotal = Math.max(0, r.totalTarget - g.totalRecognized);
-      overallBadge.className = "pill pill-blue";
-      overallBadge.textContent = `總計 ${formatCredits(g.totalRecognized)} / ${r.totalTarget} 學分（尚缺 ${formatCredits(lackTotal)}）`;
+      badgeEl.className = "pill pill-amber";
+      badgeEl.textContent = `已取得 ${formatCredits(p.grandTotal)} / ${gradRules.totalTarget} 學分`;
     }
 
     const doneItems = [];
-    const pendingItems = [];
-    if (geDone) doneItems.push("通識必修");
-    else pendingItems.push(`通識必修尚缺 ${formatCredits(r.geTarget - g.geTotalRecognized)} 學分`);
+    const todoItems = [];
+    if (p.effGeTotal >= gradRules.geTarget) doneItems.push("通識必修");
+    else todoItems.push(`通識必修尚缺 ${formatCredits(gradRules.geTarget - p.effGeTotal)} 學分`);
 
-    if (majorReqDone) doneItems.push("專業必修");
-    else pendingItems.push(`專業必修尚缺 ${formatCredits(r.majorReqTarget - g.majorReqTotal)} 學分`);
+    if (p.rawMajorReq >= gradRules.majorReqTarget) doneItems.push("專業必修");
+    else todoItems.push(`專業必修尚缺 ${formatCredits(gradRules.majorReqTarget - p.rawMajorReq)} 學分`);
 
-    if (majorOptDone) doneItems.push("專業選修");
-    else pendingItems.push(`專業選修尚缺 ${formatCredits(r.majorOptTarget - g.majorOptTotal)} 學分`);
+    if (p.effMajorOpt >= gradRules.majorOptTarget) doneItems.push("專業選修");
+    else todoItems.push(`專業選修尚缺 ${formatCredits(gradRules.majorOptTarget - p.effMajorOpt)} 學分`);
 
-    if (g.crossMet) doneItems.push("跨領域／外系門檻");
-    else pendingItems.push(`跨領域門檻（尚缺 ${Math.max(0, r.minOutDeptCount - g.totalOutDeptCount)} 門外系課或完成學分學程）`);
+    if (res.crossOk) doneItems.push("跨領域／外系 2 門");
+    else todoItems.push(`跨領域或外系選修（尚缺 ${Math.max(0, gradRules.minOutDeptCount - p.totalOutDeptCount)} 門）`);
 
-    const summaryEl = document.getElementById("gradSummaryBanner");
-    summaryEl.innerHTML =
-      `<div><strong>已完成項目：</strong>${doneItems.length ? doneItems.join("、") : "尚無"}</div>` +
-      `<div><strong>尚未完成：</strong>${pendingItems.length ? pendingItems.join("；") : "全部達標！"}</div>`;
+    const projHint =
+      res.totalPendingCredits > 0
+        ? `｜另有 <strong>${formatCredits(res.totalPendingCredits)}</strong> 學分「尚未取得」（若全數及格總學分將達 <strong>${formatCredits(proj.grandTotal)}</strong> 學分）`
+        : "";
+    const failedHint =
+      res.failedCount > 0 ? `｜已排除 ${res.failedCount} 門不及格/未通過課程` : "";
 
-    const semGeTotal = g.sem.geBasic + g.sem.geArts + g.sem.geSocial + g.sem.gePractice + g.sem.geAnchor;
-    const semOptTotal = g.sem.inDeptOpt + g.sem.outDeptOpt;
+    document.getElementById("gradSummaryBanner").innerHTML = `
+      <div><strong>已完成項目：</strong>${doneItems.length ? doneItems.join("、") : "尚無"}</div>
+      <div><strong>尚未完成：</strong>${todoItems.length ? todoItems.join("；") : "全部達標！"}</div>
+      <div style="margin-top:4px;font-size:12px;opacity:0.9;">
+        跨學期累計已取得（及格/通過）：<strong>${formatCredits(p.grandTotal)}</strong> 學分${projHint}${failedHint}
+      </div>
+    `;
 
-    const tilesHtml = [
+    const crossCardHtml = `
+      <div class="grad-tile ${res.crossOk ? "is-done" : ""}">
+        <div class="grad-tile-top">
+          <span class="grad-tile-title">跨領域 &amp; ◎ 微學程</span>
+          ${
+            res.crossOk
+              ? '<span class="grad-status-done">✓ 已達成</span>'
+              : `<span class="grad-status-todo">尚缺 ${Math.max(0, gradRules.minOutDeptCount - p.totalOutDeptCount)} 門外系課</span>`
+          }
+        </div>
+        <div class="grad-tile-num">
+          <strong>${gradRules.hasCrossProgram ? "已修畢學程" : `${p.totalOutDeptCount} 門`}</strong>
+          <span>${gradRules.hasCrossProgram ? "" : `/ 至少 ${gradRules.minOutDeptCount} 門外系選修`}</span>
+        </div>
+        <div class="grad-tile-sub">已修課表含 ◎ 數位科技微學程：${res.microCourses.length} 門</div>
+      </div>
+    `;
+
+    document.getElementById("gradProgressGrid").innerHTML =
       renderGradTile(
-        "總畢業學分（有效採計）",
-        g.totalRecognized,
-        r.totalTarget,
-        `本學期課表貢獻 ${formatCredits(semGeTotal + g.sem.majorReq + semOptTotal)} 學分`
-      ),
+        "總畢業學分",
+        p.grandTotal,
+        gradRules.totalTarget,
+        `含通識＋專業必選修${res.totalPendingCredits > 0 ? `（含尚未取得：${formatCredits(proj.grandTotal)}）` : ""}`
+      ) +
       renderGradTile(
         "通識必修",
-        g.geTotalRecognized,
-        r.geTarget,
-        `基礎 ${formatCredits(g.geBasicTotal)}/${r.geBasicTarget} · 分類 ${formatCredits(g.geCatRawCounted)}/${r.geCatTarget}<br/>人文 ${formatCredits(g.countedArts)}/${r.capArts} · 社科 ${formatCredits(g.countedSocial)}/${r.capSocial} · 實踐 ${formatCredits(g.countedPractice)}/${r.capPractice}${g.countedAnchor > 0 ? ` · 定錨 ${formatCredits(g.countedAnchor)}/1` : ""}`
-      ),
+        p.effGeTotal,
+        gradRules.geTarget,
+        `基礎 ${formatCredits(p.rawGeBasic)}/${gradRules.geBasicTarget} · 分類 ${formatCredits(p.effGeCat)}/${gradRules.geCatTarget}`
+      ) +
       renderGradTile(
         "專業必修",
-        g.majorReqTotal,
-        r.majorReqTarget,
-        `本學期課表貢獻 ${formatCredits(g.sem.majorReq)} 學分`
-      ),
+        p.rawMajorReq,
+        gradRules.majorReqTarget,
+        `本系必修（${res.homeDept ? `代碼 ${escapeHtml(res.homeDept)}` : "未指定本系，依選修/必修字樣"}）`
+      ) +
       renderGradTile(
-        "專業選修（含外系）",
-        g.majorOptTotal,
-        r.majorOptTarget,
-        `本系 ${formatCredits(g.rawInDeptOpt)} 學分 ＋ 外系採計 ${formatCredits(g.countedOutDeptOpt)}/${r.capOutDept} 學分`
-      ),
-      (() => {
-        const isDone = g.crossMet;
-        const pct = r.hasCrossProgram
-          ? 100
-          : r.minOutDeptCount > 0
-          ? Math.min(100, Math.round((g.totalOutDeptCount / r.minOutDeptCount) * 100))
-          : 100;
-        const statusTxt = isDone ? "✓ 已達成" : `尚缺 ${Math.max(0, r.minOutDeptCount - g.totalOutDeptCount)} 門`;
-        const mainTxt = r.hasCrossProgram
-          ? "已完成跨領域學分學程"
-          : `外系選修 ${g.totalOutDeptCount} / ${r.minOutDeptCount} 門`;
-        const microTxt = g.microCourses.length > 0
-          ? `本學期含「◎」數位科技微學程：${g.microCourses.length} 門（${g.microCourses.map((c) => escapeHtml(c.name)).join("、")}）`
-          : "本學期課表尚無「◎」數位科技微學程科目";
-        return `
-          <div class="grad-tile ${isDone ? "done" : ""}">
-            <div class="grad-tile-top">
-              <span>跨領域 &amp; ◎微學程</span>
-              <span class="grad-status-tag ${isDone ? "done" : "pending"}">${statusTxt}</span>
-            </div>
-            <div class="grad-tile-num">${mainTxt}</div>
-            <div class="grad-bar-track"><div class="grad-bar-fill" style="width:${pct}%;"></div></div>
-            <div class="grad-tile-sub">${microTxt}</div>
-          </div>
-        `;
-      })(),
-    ].join("");
-    document.getElementById("gradProgressGrid").innerHTML = tilesHtml;
+        "專業選修",
+        p.effMajorOpt,
+        gradRules.majorOptTarget,
+        `本系 ${formatCredits(p.rawInDeptOpt)} ＋ 外系採計 ${formatCredits(p.effOutDeptOpt)}/${gradRules.capOutDept}`
+      ) +
+      crossCardHtml;
 
-    const alertsEl = document.getElementById("gradAlertsContainer");
-    if (g.alerts.length === 0) {
-      alertsEl.innerHTML = "";
-    } else {
-      alertsEl.innerHTML = g.alerts
+    const alertsBox = document.getElementById("gradAlertsContainer");
+    if (res.alerts.length > 0) {
+      alertsBox.innerHTML = res.alerts
         .map((msg) => `<div class="grad-alert-item">⚠️ ${escapeHtml(msg)}</div>`)
         .join("");
+      alertsBox.style.display = "flex";
+    } else {
+      alertsBox.innerHTML = "";
+      alertsBox.style.display = "none";
     }
 
-    const fmtList = (arr) =>
-      arr.length === 0
-        ? "無"
-        : arr.map((c) => `${escapeHtml(c.name)}(${formatCredits(c.credits)})`).join("、");
-    document.getElementById("gradBreakdownBox").innerHTML = `
-      <div><strong>本學期課表自動歸類明細</strong>（已選＋模擬共 ${info.enrolledCourses.length + info.simCourses.length} 門）：</div>
-      <div>• <strong>基礎通識</strong>（${formatCredits(g.sem.geBasic)} 學分）：${fmtList(g.groups.geBasic)}</div>
-      <div>• <strong>分類通識</strong>（人文 ${formatCredits(g.sem.geArts)} / 社科 ${formatCredits(g.sem.geSocial)} / 實踐 ${formatCredits(g.sem.gePractice)} / 定錨 ${formatCredits(g.sem.geAnchor)}）：${fmtList(g.groups.geCat)}</div>
-      <div>• <strong>專業必修</strong>（${formatCredits(g.sem.majorReq)} 學分）：${fmtList(g.groups.majorReq)}</div>
-      <div>• <strong>本系選修</strong>（${formatCredits(g.sem.inDeptOpt)} 學分）：${fmtList(g.groups.inDeptOpt)}</div>
-      <div>• <strong>外系選修</strong>（${formatCredits(g.sem.outDeptOpt)} 學分，${g.sem.outDeptCount} 門）：${fmtList(g.groups.outDeptOpt)}</div>
-    `;
+    const breakdownBox = document.getElementById("gradBreakdownBox");
+    if (res.semesterRecords.length === 0) {
+      breakdownBox.innerHTML =
+        '<div class="hint-text">目前尚無已選或模擬課程，請先於左側欄選擇班級或加入課程。</div>';
+    } else {
+      breakdownBox.innerHTML = res.semesterRecords
+        .map((rec) => {
+          const rows = rec.courses
+            .map((item) => {
+              const c = item.course;
+              const microTag = item.isMicro ? ' <span class="tag-badge">◎微學程</span>' : "";
+              const simTag = item.source === "sim" ? ' <span class="tag-badge tag-sim">模擬</span>' : "";
+              return `
+                <div class="grad-course-row">
+                  <div><strong>${escapeHtml(c.name)}</strong>${simTag}${microTag} <span class="code-pill">${escapeHtml(c.id)}</span></div>
+                  <div>${escapeHtml(item.bucketLabel)}</div>
+                  <div>${formatCredits(item.credits)} 學分</div>
+                  <div>${renderStatusSelectHtml(c.id, item.status, "detail-status-select", rec.semId)}</div>
+                </div>
+              `;
+            })
+            .join("");
+          return `
+            <div class="grad-sem-card">
+              <div class="grad-sem-header">
+                <span>${escapeHtml(rec.semLabel)}（共 ${rec.courses.length} 門）</span>
+              </div>
+              ${rows}
+            </div>
+          `;
+        })
+        .join("");
+
+      breakdownBox.querySelectorAll("select[data-course-status-id]").forEach((sel) => {
+        sel.addEventListener("change", (e) => {
+          const cid = e.target.dataset.courseStatusId;
+          const sid = e.target.dataset.statusSemes;
+          const nextStatus = e.target.value;
+          updateCourseStatusForSemester(sid, cid, nextStatus);
+        });
+      });
+    }
+  }
+
+  function updateCourseStatusForSemester(semId, courseId, nextStatus) {
+    if (!semId || !courseId) return;
+    if (semId === state.activeSemes) {
+      state.courseStatuses[courseId] = nextStatus;
+      saveUserState(state.activeSemes);
+      renderAll();
+    } else {
+      const saved = readSavedSemesRaw(semId);
+      if (saved) {
+        saved.courseStatuses[courseId] = nextStatus;
+        try {
+          const raw = localStorage.getItem(STORAGE_PREFIX + semId);
+          const fullObj = raw ? JSON.parse(raw) : {};
+          fullObj.courseStatuses = saved.courseStatuses;
+          localStorage.setItem(STORAGE_PREFIX + semId, JSON.stringify(fullObj));
+        } catch {
+          // ignore
+        }
+      }
+      renderGraduationModal();
+    }
+    const labelMap = { passed: "及格/通過", failed: "不及格/未通過", pending: "尚未取得" };
+    showToast(`已更新修課狀態為「${labelMap[nextStatus] || nextStatus}」`);
+  }
+
+  async function openGradModal() {
+    const modal = document.getElementById("gradModal");
+    if (!modal) return;
+    modal.style.display = "flex";
+    await ensureSavedCatalogsLoaded();
+    renderGraduationModal();
+  }
+
+  function closeGradModal() {
+    const modal = document.getElementById("gradModal");
+    if (modal) modal.style.display = "none";
   }
 
   function bindGradEvents() {
-    const ruleInputMap = [
+    const modal = document.getElementById("gradModal");
+    const openBtns = ["btnOpenGradModal", "btnOpenGradModalMobile"];
+    openBtns.forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener("click", openGradModal);
+    });
+    const closeBtn = document.getElementById("btnCloseGradModal");
+    if (closeBtn) closeBtn.addEventListener("click", closeGradModal);
+    if (modal) {
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeGradModal();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modal && modal.style.display === "flex") {
+        closeGradModal();
+      }
+    });
+
+    const ruleBindings = [
       ["gradTotalTarget", "totalTarget"],
       ["gradGeTarget", "geTarget"],
       ["gradGeBasicTarget", "geBasicTarget"],
@@ -981,24 +1229,14 @@
       ["gradCapOutDept", "capOutDept"],
       ["gradMinOutDeptCount", "minOutDeptCount"],
     ];
-    for (const [elId, key] of ruleInputMap) {
+    for (const [elId, key] of ruleBindings) {
       const el = document.getElementById(elId);
-      if (el) {
-        el.addEventListener("input", (e) => {
-          const v = Number(e.target.value);
-          gradRules[key] = Number.isFinite(v) && v >= 0 ? v : 0;
-          saveGradConfig();
-          renderGraduationSection(analyzeSchedule());
-        });
-      }
-    }
-
-    const chkCross = document.getElementById("gradHasCrossProgram");
-    if (chkCross) {
-      chkCross.addEventListener("change", (e) => {
-        gradRules.hasCrossProgram = e.target.checked;
+      if (!el) continue;
+      el.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        gradRules[key] = Number.isFinite(val) && val >= 0 ? val : 0;
         saveGradConfig();
-        renderGraduationSection(analyzeSchedule());
+        renderGraduationModal();
       });
     }
 
@@ -1007,11 +1245,20 @@
       homeSel.addEventListener("change", (e) => {
         gradRules.homeDeptCode = e.target.value;
         saveGradConfig();
-        renderGraduationSection(analyzeSchedule());
+        renderGraduationModal();
       });
     }
 
-    const priorInputMap = [
+    const chkCross = document.getElementById("gradHasCrossProgram");
+    if (chkCross) {
+      chkCross.addEventListener("change", (e) => {
+        gradRules.hasCrossProgram = e.target.checked;
+        saveGradConfig();
+        renderGraduationModal();
+      });
+    }
+
+    const priorBindings = [
       ["priorGeBasic", "geBasic"],
       ["priorGeArts", "geArts"],
       ["priorGeSocial", "geSocial"],
@@ -1022,16 +1269,15 @@
       ["priorOutDeptOpt", "outDeptOpt"],
       ["priorOutDeptCount", "outDeptCount"],
     ];
-    for (const [elId, key] of priorInputMap) {
+    for (const [elId, key] of priorBindings) {
       const el = document.getElementById(elId);
-      if (el) {
-        el.addEventListener("input", (e) => {
-          const v = Number(e.target.value);
-          priorCredits[key] = Number.isFinite(v) && v >= 0 ? v : 0;
-          saveGradConfig();
-          renderGraduationSection(analyzeSchedule());
-        });
-      }
+      if (!el) continue;
+      el.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        priorCredits[key] = Number.isFinite(val) && val >= 0 ? val : 0;
+        saveGradConfig();
+        renderGraduationModal();
+      });
     }
 
     const btnReset = document.getElementById("btnResetGradDefault");
@@ -1039,9 +1285,8 @@
       btnReset.addEventListener("click", () => {
         gradRules = { ...DEFAULT_GRAD_RULES };
         saveGradConfig();
-        syncGradInputsFromState();
-        renderGraduationSection(analyzeSchedule());
-        showToast("已套用電機控晶 128 學分畢業門檻預設");
+        renderGraduationModal();
+        showToast("已套用電機控晶 128 學分預設門檻");
       });
     }
 
@@ -1050,9 +1295,8 @@
       btnClearPrior.addEventListener("click", () => {
         priorCredits = { ...DEFAULT_PRIOR_CREDITS };
         saveGradConfig();
-        syncGradInputsFromState();
-        renderGraduationSection(analyzeSchedule());
-        showToast("已歸零先前已修學分");
+        renderGraduationModal();
+        showToast("已清空舊學期補充學分");
       });
     }
   }
@@ -1159,10 +1403,13 @@
             ? "stust-card stust-enrolled"
             : "stust-card stust-sim";
           const tag = isConflict ? "衝堂" : item.source === "enrolled" ? "已選" : "模擬";
+          const cStatus = getCourseStatus(c.id);
+          const statusCls = cStatus === "failed" ? " stust-status-failed" : cStatus === "pending" ? " stust-status-pending" : "";
           ttHtml += `
-            <div class="${cls}">
+            <div class="${cls}${statusCls}">
               <div class="stust-cname">[${tag}] ${escapeHtml(c.name)}</div>
               <div class="stust-cmeta">${escapeHtml(c.teacher || "未標示")} · ${escapeHtml(c.id)} · ${escapeHtml(c.type)} (${formatCredits(c.credits)}學分)</div>
+              <div class="tt-status-wrap">${renderStatusSelectHtml(c.id, cStatus, "tt-status-select", state.activeSemes)}</div>
             </div>
           `;
         }
@@ -1194,8 +1441,19 @@
       });
     });
 
+    ttContainer.querySelectorAll("select[data-course-status-id]").forEach((sel) => {
+      sel.addEventListener("change", (e) => {
+        const cid = e.target.dataset.courseStatusId;
+        updateCourseStatusForSemester(state.activeSemes, cid, e.target.value);
+      });
+    });
+
     renderSearchResults(info.occupiedKeys);
     renderBottomDetails(info);
+    const gradModal = document.getElementById("gradModal");
+    if (gradModal && gradModal.style.display === "flex") {
+      renderGraduationModal();
+    }
   }
 
   function renderSearchResults(occupiedKeysArg) {
@@ -1326,13 +1584,17 @@
           ? `<a class="course-link" href="${escapeHtml(c.detailUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)}</a>`
           : `<strong>${escapeHtml(c.name)}</strong>`;
         const srcTag = source === "sim" ? '<span class="tag-badge tag-sim">模擬</span>' : "";
+        const cStatus = getCourseStatus(c.id);
         return `
           <div class="detail-row">
             <div>${srcTag} ${titleHtml} ${badges}<div class="sim-item-meta">${escapeHtml(c.id)}</div></div>
             <div>${escapeHtml(c.teacher || "—")}</div>
             <div>${escapeHtml(c.timeDisplay)}</div>
             <div>${escapeHtml(c.type)} · ${formatCredits(c.credits)} 學分</div>
-            <div><button type="button" class="btn btn-danger-outline" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button></div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              ${renderStatusSelectHtml(c.id, cStatus, "detail-status-select", state.activeSemes)}
+              <button type="button" class="btn btn-danger-outline" data-rm-src="${source}" data-rm-id="${escapeHtml(c.id)}">移除</button>
+            </div>
           </div>
         `;
       };
@@ -1340,6 +1602,13 @@
       listEl.innerHTML =
         info.enrolledCourses.map((c) => renderRow(c, "enrolled")).join("") +
         info.simCourses.map((c) => renderRow(c, "sim")).join("");
+
+      listEl.querySelectorAll("select[data-course-status-id]").forEach((sel) => {
+        sel.addEventListener("change", (e) => {
+          const cid = e.target.dataset.courseStatusId;
+          updateCourseStatusForSemester(state.activeSemes, cid, e.target.value);
+        });
+      });
 
       listEl.querySelectorAll("button[data-rm-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
@@ -1420,11 +1689,15 @@
   // ============================================================================
 
   async function loadSemesterCatalog(semesId) {
-    const resp = await fetch(`./data/${encodeURIComponent(semesId)}.json`, { cache: "no-store" });
-    if (!resp.ok) {
-      throw new Error(`無法讀取學期總表 ./data/${semesId}.json (HTTP ${resp.status})`);
+    let catalog = state.catalogCache[semesId];
+    if (!catalog) {
+      const resp = await fetch(`./data/${encodeURIComponent(semesId)}.json`, { cache: "no-store" });
+      if (!resp.ok) {
+        throw new Error(`無法讀取學期總表 ./data/${semesId}.json (HTTP ${resp.status})`);
+      }
+      catalog = await resp.json();
+      state.catalogCache[semesId] = catalog;
     }
-    const catalog = await resp.json();
     state.activeSemes = semesId;
     state.catalog = catalog;
     state.courseMap = new Map(catalog.courses.map((c) => [c.id, c]));
@@ -1433,6 +1706,7 @@
     if (!hasSaved) {
       state.enrolledIds = [];
       state.simIds = [];
+      state.courseStatuses = {};
       state.selectedClass = "";
       state.prefillSelfOpt = false;
       state.prefillAdvisor = true;

@@ -27,9 +27,14 @@
       <div id="mobileStatusBar" class="mobile-status-bar">
         <span class="pill pill-neutral">載入總表中...</span>
       </div>
-      <button id="btnToggleSidebar" class="mobile-sidebar-btn" type="button">
-        ☰ 班級/模擬
-      </button>
+      <div class="mobile-topbar-actions">
+        <button id="btnOpenGradModalMobile" class="mobile-grad-btn" type="button">
+          🎓 畢業學分
+        </button>
+        <button id="btnToggleSidebar" class="mobile-sidebar-btn" type="button">
+          ☰ 班級/模擬
+        </button>
+      </div>
     </div>
 
     <!-- 左側欄 -->
@@ -100,6 +105,9 @@
         <div class="status-bar" id="statusBar">
           <span class="pill pill-neutral">載入總表中...</span>
         </div>
+        <button id="btnOpenGradModal" class="btn-topbar-grad" type="button">
+          🎓 畢業門檻
+        </button>
       </header>
 
       <!-- 衝堂警告橫幅 -->
@@ -137,135 +145,6 @@
           目前課表包含週六或週日課程，建議開啟「顯示週六、週日」以檢視完整時段。
         </div>
         <div id="timetableContainer" class="tt-wrap"></div>
-      </section>
-
-
-      <!-- 畢業門檻與學分檢核 -->
-      <section id="gradSection" class="card">
-        <div class="section-head">
-          <div>
-            <h2 class="card-title">畢業門檻與學分檢核</h2>
-            <p class="section-sub">自動統計本學期課表（已選＋模擬）與先前已修學分，支援自訂門檻與領域採計上限</p>
-          </div>
-          <div class="grad-head-actions">
-            <span id="gradOverallBadge" class="pill pill-neutral">計算中...</span>
-            <button id="btnResetGradDefault" class="btn btn-ghost btn-sm" type="button">套用電機控晶預設 (128)</button>
-          </div>
-        </div>
-
-        <div id="gradSummaryBanner" class="grad-summary-banner"></div>
-        <div id="gradProgressGrid" class="grad-progress-grid"></div>
-        <div id="gradAlertsContainer" class="grad-alerts"></div>
-
-        <details id="detailsGradConfig" class="accordion accordion-divider">
-          <summary>⚙️ 畢業門檻設定、已修學分輸入與本學期分類明細</summary>
-          <div class="grad-config-wrap">
-            <div class="grad-config-col">
-              <h3 class="grad-sub-title">門檻規則設定（預設：電機控晶 128 學分）</h3>
-              <div class="grad-form-grid">
-                <label class="grad-field">
-                  <span>所屬本系（判斷外系用）</span>
-                  <select id="gradHomeDept" class="input-control"></select>
-                </label>
-                <label class="grad-field">
-                  <span>總畢業學分</span>
-                  <input id="gradTotalTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>通識必修總學分</span>
-                  <input id="gradGeTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>基礎通識必修</span>
-                  <input id="gradGeBasicTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>分類通識必修</span>
-                  <input id="gradGeCatTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>人文藝術採計上限</span>
-                  <input id="gradCapArts" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>社會科學採計上限</span>
-                  <input id="gradCapSocial" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>綜合實踐採計上限</span>
-                  <input id="gradCapPractice" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>專業必修學分</span>
-                  <input id="gradMajorReqTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>最低專業選修學分</span>
-                  <input id="gradMajorOptTarget" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>外系選修承認上限</span>
-                  <input id="gradCapOutDept" class="input-control" type="number" min="0" step="1" />
-                </label>
-                <label class="grad-field">
-                  <span>須修外系課程門數</span>
-                  <input id="gradMinOutDeptCount" class="input-control" type="number" min="0" step="1" />
-                </label>
-              </div>
-              <label class="chk-item" style="margin-top:10px;">
-                <input id="gradHasCrossProgram" type="checkbox" />
-                <span>已完成一個跨領域學分學程（勾選即視同通過跨領域門檻）</span>
-              </label>
-            </div>
-
-            <div class="grad-config-col">
-              <div class="sb-row-between" style="margin-bottom:8px;">
-                <h3 class="grad-sub-title" style="margin:0;">先前已修畢學分（選填，將與本學期課表加總）</h3>
-                <button id="btnClearPriorCredits" class="btn-link" type="button">歸零</button>
-              </div>
-              <div class="grad-form-grid">
-                <label class="grad-field">
-                  <span>已修基礎通識</span>
-                  <input id="priorGeBasic" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修人文藝術</span>
-                  <input id="priorGeArts" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修社會科學</span>
-                  <input id="priorGeSocial" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修綜合實踐</span>
-                  <input id="priorGePractice" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修大學定錨</span>
-                  <input id="priorGeAnchor" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修專業必修</span>
-                  <input id="priorMajorReq" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修本系專業選修</span>
-                  <input id="priorInDeptOpt" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修外系選修學分</span>
-                  <input id="priorOutDeptOpt" class="input-control" type="number" min="0" step="0.5" />
-                </label>
-                <label class="grad-field">
-                  <span>已修外系選修門數</span>
-                  <input id="priorOutDeptCount" class="input-control" type="number" min="0" step="1" />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div id="gradBreakdownBox" class="grad-breakdown-box"></div>
-        </details>
       </section>
 
       <!-- 查找不衝堂課程 & 模擬加選 -->
@@ -373,6 +252,148 @@
         </div>
       </footer>
     </main>
+  </div>
+
+  <!-- 畢業門檻與學分檢核 Modal -->
+  <div id="gradModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gradModalTitle" style="display:none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="gradModalTitle" class="modal-title">🎓 畢業門檻與學分檢核</h2>
+          <p class="modal-sub">自動帶入各學期已存課表（依週課表所設「及格/通過、不及格/未通過、尚未取得」統計）</p>
+        </div>
+        <div class="modal-head-actions">
+          <span id="gradOverallBadge" class="pill pill-neutral">計算中...</span>
+          <button id="btnResetGradDefault" class="btn btn-ghost btn-sm" type="button">套用電機控晶預設 (128)</button>
+          <button id="btnCloseGradModal" class="modal-close-btn" type="button" aria-label="關閉">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="grad-panel">
+          <h3 class="grad-sub-title">1. 畢業門檻設定（可依個人系所修改，將自動儲存）</h3>
+          <div class="grad-form-grid grad-core-grid">
+            <label class="grad-field">
+              <span>總畢業學分數</span>
+              <input id="gradTotalTarget" class="input-control" type="number" min="0" step="1" />
+            </label>
+            <label class="grad-field">
+              <span>通識必修</span>
+              <input id="gradGeTarget" class="input-control" type="number" min="0" step="1" />
+            </label>
+            <label class="grad-field">
+              <span>專業必修</span>
+              <input id="gradMajorReqTarget" class="input-control" type="number" min="0" step="1" />
+            </label>
+            <label class="grad-field">
+              <span>最低專業選修</span>
+              <input id="gradMajorOptTarget" class="input-control" type="number" min="0" step="1" />
+            </label>
+            <label class="grad-field">
+              <span>外系選修至少 (門)</span>
+              <input id="gradMinOutDeptCount" class="input-control" type="number" min="0" step="1" />
+            </label>
+            <label class="chk-item grad-cross-chk" style="align-self:end;padding-bottom:6px;">
+              <input id="gradHasCrossProgram" type="checkbox" />
+              <span>已完成跨領域學分學程</span>
+            </label>
+          </div>
+
+          <details id="detailsGradAdvanced" class="accordion accordion-divider">
+            <summary>進階設定：本系指定、通識領域上限與未收錄舊學期補充</summary>
+            <div class="grad-config-wrap">
+              <div class="grad-config-col">
+                <h4 class="grad-mini-title">領域與外系採計上限</h4>
+                <div class="grad-form-grid">
+                  <label class="grad-field">
+                    <span>所屬本系（空白自動依班級推斷）</span>
+                    <select id="gradHomeDept" class="input-control"></select>
+                  </label>
+                  <label class="grad-field">
+                    <span>基礎通識必修</span>
+                    <input id="gradGeBasicTarget" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                  <label class="grad-field">
+                    <span>分類通識必修</span>
+                    <input id="gradGeCatTarget" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                  <label class="grad-field">
+                    <span>人文藝術上限</span>
+                    <input id="gradCapArts" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                  <label class="grad-field">
+                    <span>社會科學上限</span>
+                    <input id="gradCapSocial" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                  <label class="grad-field">
+                    <span>綜合實踐上限</span>
+                    <input id="gradCapPractice" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                  <label class="grad-field">
+                    <span>外系選修至多承認</span>
+                    <input id="gradCapOutDept" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="grad-config-col">
+                <div class="sb-row-between" style="margin-bottom:8px;">
+                  <h4 class="grad-mini-title" style="margin:0;">未收錄舊學期已修學分（選填，將與課表加總）</h4>
+                  <button id="btnClearPriorCredits" class="btn-link" type="button">清空補充</button>
+                </div>
+                <div class="grad-form-grid">
+                  <label class="grad-field">
+                    <span>基礎通識已修</span>
+                    <input id="priorGeBasic" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>人文藝術已修</span>
+                    <input id="priorGeArts" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>社會科學已修</span>
+                    <input id="priorGeSocial" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>綜合實踐已修</span>
+                    <input id="priorGePractice" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>大學定錨已修</span>
+                    <input id="priorGeAnchor" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>專業必修已修</span>
+                    <input id="priorMajorReq" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>本系選修已修</span>
+                    <input id="priorInDeptOpt" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>外系選修已修</span>
+                    <input id="priorOutDeptOpt" class="input-control" type="number" min="0" step="0.5" />
+                  </label>
+                  <label class="grad-field">
+                    <span>外系選修已修 (門)</span>
+                    <input id="priorOutDeptCount" class="input-control" type="number" min="0" step="1" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="gradSummaryBanner" class="grad-summary-banner"></div>
+        <div id="gradProgressGrid" class="grad-progress-grid"></div>
+        <div id="gradAlertsContainer" class="grad-alerts"></div>
+
+        <details id="detailsGradSemesters" class="accordion accordion-divider" open>
+          <summary>各學期帶入課表與修課狀態明細（可直接編輯）</summary>
+          <div id="gradBreakdownBox" class="grad-breakdown-box"></div>
+        </details>
+      </div>
+    </div>
   </div>
 
   <!-- 操作提示 Toast -->
