@@ -515,7 +515,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="抓取南臺科大開課總表並輸出靜態 JSON")
     parser.add_argument("--out-dir", default="docs/data", help="JSON 輸出資料夾（預設 docs/data）")
     parser.add_argument("--semes", default="", help="指定單一學期代碼（如 115-1），留空則抓最新 N 個學期")
-    parser.add_argument("--count", type=int, default=2, help="未指定 --semes 時抓取前 N 個有效學期（預設 2）")
+    parser.add_argument("--count", type=int, default=8, help="未指定 --semes 時抓取前 N 個有效學期（預設 8）")
     parser.add_argument("--delay", type=float, default=0.3, help="請求間隔秒數（預設 0.3）")
     parser.add_argument("--force", action="store_true", help="即使資料無異動也強制覆寫 JSON 時間戳")
     args = parser.parse_args()
