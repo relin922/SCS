@@ -1561,9 +1561,13 @@
     for (const d of days) ttHtml += `<th>${DAY_NAMES[d]}</th>`;
     ttHtml += "</tr></thead><tbody>";
 
-    for (const p of VALID_PERIODS) {
+    const skipMerged = new Set();
+    for (let rIdx = 0; rIdx < VALID_PERIODS.length; rIdx++) {
+      const p = VALID_PERIODS[rIdx];
       ttHtml += `<tr><td class="p-col"><span class="p-lbl-prefix">第 </span>${p}<span class="p-lbl-suffix"> 節</span><span class="p-time">${PERIOD_TIMES[p]}</span></td>`;
       for (const d of days) {
+        if (skipMerged.has(`${d}-${rIdx}`)) continue;
+
         const entries = info.slotMap.get(`${d}-${p}`) || [];
         if (entries.length === 0) {
           const isSel = isSlotSelectedForSearch(d, p);
@@ -1572,8 +1576,34 @@
           ttHtml += `<td class="stust-cell-empty${selCls}" data-empty-day="${d}" data-empty-period="${p}" title="${selTitle}"></td>`;
           continue;
         }
+
+        let span = 1;
+        if (entries.length === 1) {
+          const baseItem = entries[0];
+          for (let nr = rIdx + 1; nr < VALID_PERIODS.length; nr++) {
+            const np = VALID_PERIODS[nr];
+            const nextEntries = info.slotMap.get(`${d}-${np}`) || [];
+            if (
+              nextEntries.length === 1 &&
+              nextEntries[0].course.id === baseItem.course.id &&
+              nextEntries[0].source === baseItem.source
+            ) {
+              span += 1;
+              skipMerged.add(`${d}-${nr}`);
+            } else {
+              break;
+            }
+          }
+        }
+
         const isConflict = entries.length > 1;
-        ttHtml += `<td${isConflict ? ' class="stust-cell-conflict"' : ""}>`;
+        const tdClasses = [];
+        if (isConflict) tdClasses.push("stust-cell-conflict");
+        if (span > 1) tdClasses.push("stust-cell-merged");
+        const classAttr = tdClasses.length > 0 ? ` class="${tdClasses.join(" ")}"` : "";
+        const spanAttr = span > 1 ? ` rowspan="${span}"` : "";
+        ttHtml += `<td${classAttr}${spanAttr}>`;
+
         for (const item of entries) {
           const c = item.course;
           const cls = isConflict
@@ -2054,14 +2084,36 @@
     const cardGap = 4;
     const cardInnerW = dayColW - cellPad * 2 - cardPadX * 2 - 4;
 
-    // 預先計算每一列高度與每張卡片文字斷行
-    const rowLayouts = periods.map((p) => {
-      let maxCellH = 56;
-      const cellCards = new Map();
+    // 預先計算每一列高度與連課合併（rowspan）資訊
+    const skipExportMerged = new Set();
+    const rowLayouts = periods.map((p) => ({ period: p, height: 56, cellBlocks: new Map() }));
 
+    for (let rIdx = 0; rIdx < periods.length; rIdx++) {
+      const p = periods[rIdx];
       for (const d of days) {
+        if (skipExportMerged.has(`${d}-${rIdx}`)) continue;
         const entries = info.slotMap.get(`${d}-${p}`) || [];
         if (entries.length === 0) continue;
+
+        let span = 1;
+        if (entries.length === 1) {
+          const baseItem = entries[0];
+          for (let nr = rIdx + 1; nr < periods.length; nr++) {
+            const np = periods[nr];
+            const nextEntries = info.slotMap.get(`${d}-${np}`) || [];
+            if (
+              nextEntries.length === 1 &&
+              nextEntries[0].course.id === baseItem.course.id &&
+              nextEntries[0].source === baseItem.source
+            ) {
+              span += 1;
+              skipExportMerged.add(`${d}-${nr}`);
+            } else {
+              break;
+            }
+          }
+        }
+
         const isConflict = entries.length > 1;
         let totalH = cellPad * 2;
         const cards = [];
@@ -2070,7 +2122,7 @@
           const c = item.course;
           const tag = isConflict ? "[衝堂] " : item.source === "sim" ? "[模擬] " : "";
           ctx.font = `700 12.5px ${fontFamily}`;
-          const nameLines = wrapCanvasText(ctx, `${tag}${c.name}`, cardInnerW, 3);
+          const nameLines = wrapCanvasText(ctx, `${tag}${c.name}`, cardInnerW, span > 1 ? 5 : 3);
           const metaStr = `${c.teacher || "未標示"} · ${formatCredits(c.credits)}學分`;
           ctx.font = `500 11px ${fontFamily}`;
           const metaLines = wrapCanvasText(ctx, metaStr, cardInnerW, 2);
@@ -2097,12 +2149,25 @@
           totalH += h + (idx > 0 ? cardGap : 0);
         });
 
-        cellCards.set(d, cards);
-        if (totalH > maxCellH) maxCellH = totalH;
+        rowLayouts[rIdx].cellBlocks.set(d, { span, cards, requiredH: totalH });
+        if (span === 1 && totalH > rowLayouts[rIdx].height) {
+          rowLayouts[rIdx].height = totalH;
+        }
       }
+    }
 
-      return { period: p, height: maxCellH, cellCards };
-    });
+    // 若合併儲存格所需高度大於所跨各列總和，平均補足各列高度
+    for (let rIdx = 0; rIdx < rowLayouts.length; rIdx++) {
+      for (const block of rowLayouts[rIdx].cellBlocks.values()) {
+        if (block.span <= 1) continue;
+        let curSum = 0;
+        for (let k = 0; k < block.span; k++) curSum += rowLayouts[rIdx + k].height;
+        if (block.requiredH > curSum) {
+          const extra = Math.ceil((block.requiredH - curSum) / block.span);
+          for (let k = 0; k < block.span; k++) rowLayouts[rIdx + k].height += extra;
+        }
+      }
+    }
 
     const tableH = theadH + rowLayouts.reduce((acc, r) => acc + r.height, 0);
     const totalW = padX * 2 + tableW;
@@ -2168,41 +2233,58 @@
       ctx.fillText(DAY_NAMES[d], tX + pColW + idx * dayColW + dayColW / 2, tY + theadH / 2);
     });
 
-    // 繪製格線與內容
-    let curY = tY + theadH;
-    for (const row of rowLayouts) {
-      // 水平分隔線
+    // 預先計算每一列 Y 座標並先畫水平格線與節次欄
+    const rowTops = [];
+    let accY = tY + theadH;
+    for (let rIdx = 0; rIdx < rowLayouts.length; rIdx++) {
+      rowTops.push(accY);
+      const row = rowLayouts[rIdx];
       ctx.strokeStyle = palette.border;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(tX, curY);
-      ctx.lineTo(tX + tableW, curY);
+      ctx.moveTo(tX, accY);
+      ctx.lineTo(tX + tableW, accY);
       ctx.stroke();
 
-      // 節次欄文字
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = palette.textSec;
       ctx.font = `700 12.5px ${fontFamily}`;
-      ctx.fillText(`第 ${row.period} 節`, tX + pColW / 2, curY + row.height / 2 - 8);
+      ctx.fillText(`第 ${row.period} 節`, tX + pColW / 2, accY + row.height / 2 - 8);
       ctx.fillStyle = palette.muted;
       ctx.font = `500 10.5px ${fontFamily}`;
-      ctx.fillText(PERIOD_TIMES[row.period] || "", tX + pColW / 2, curY + row.height / 2 + 10);
+      ctx.fillText(PERIOD_TIMES[row.period] || "", tX + pColW / 2, accY + row.height / 2 + 10);
 
-      // 各天課程卡片
+      accY += row.height;
+    }
+
+    // 繪製各天課程卡片（支援連課合併跨列）
+    for (let rIdx = 0; rIdx < rowLayouts.length; rIdx++) {
+      const row = rowLayouts[rIdx];
+      const curY = rowTops[rIdx];
+
       days.forEach((d, dIdx) => {
-        const cellX = tX + pColW + dIdx * dayColW;
-        const cards = row.cellCards.get(d);
-        if (!cards || cards.length === 0) return;
+        const block = row.cellBlocks.get(d);
+        if (!block || !block.cards || block.cards.length === 0) return;
 
-        if (cards.length > 1) {
+        const cellX = tX + pColW + dIdx * dayColW;
+        let spanH = 0;
+        for (let k = 0; k < block.span; k++) spanH += rowLayouts[rIdx + k].height;
+
+        if (block.span > 1) {
+          // 覆蓋內部水平分隔線，讓連課合併格視覺連貫
+          ctx.fillStyle = palette.surface;
+          ctx.fillRect(cellX + 1, curY + 1, dayColW - 2, spanH - 2);
+        }
+
+        if (block.cards.length > 1) {
           ctx.fillStyle = isDark ? "rgba(239, 68, 68, 0.1)" : "rgba(254, 226, 226, 0.45)";
-          ctx.fillRect(cellX, curY, dayColW, row.height);
+          ctx.fillRect(cellX, curY, dayColW, spanH);
         }
 
         let cardY = curY + cellPad;
         const cardW = dayColW - cellPad * 2;
-        for (const card of cards) {
+        for (const card of block.cards) {
           const isSim = card.item.source === "sim";
           const bg = card.isConflict
             ? palette.conflictBg
@@ -2220,7 +2302,8 @@
             ? palette.simText
             : palette.enrolledText;
 
-          drawRoundedRect(ctx, cellX + cellPad, cardY, cardW, card.h, 6);
+          const drawH = block.span > 1 ? spanH - cellPad * 2 : card.h;
+          drawRoundedRect(ctx, cellX + cellPad, cardY, cardW, drawH, 6);
           ctx.fillStyle = bg;
           ctx.fill();
           ctx.strokeStyle = border;
@@ -2229,14 +2312,22 @@
 
           // 左側色條
           ctx.fillStyle = border;
-          ctx.fillRect(cellX + cellPad, cardY + 2, 3.5, card.h - 4);
+          ctx.fillRect(cellX + cellPad, cardY + 2, 3.5, drawH - 4);
 
-          // 課程名稱與資訊
-          ctx.textAlign = "left";
-          ctx.textBaseline = "top";
-          let txtY = cardY + cardPadY;
+          // 課程名稱與資訊（連課合併時垂直置中）
+          const contentH =
+            card.nameLines.length * 16 +
+            3 +
+            card.metaLines.length * 14 +
+            (card.hasStatusBadge ? 16 : 0);
+          let txtY =
+            block.span > 1
+              ? cardY + Math.max(cardPadY, (drawH - contentH) / 2)
+              : cardY + cardPadY;
           const txtX = cellX + cellPad + cardPadX + 2;
 
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
           ctx.fillStyle = textCol;
           ctx.font = `700 12.5px ${fontFamily}`;
           for (const line of card.nameLines) {
@@ -2261,11 +2352,9 @@
             ctx.fillText(`[${stText}]`, txtX, txtY + 2);
           }
 
-          cardY += card.h + cardGap;
+          cardY += drawH + cardGap;
         }
       });
-
-      curY += row.height;
     }
 
     // 垂直分隔線

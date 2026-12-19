@@ -2770,3 +2770,28 @@ body {
     justify-content: center;
   }
 }
+
+
+/* ================= V27: 週課表連課合併顯示（rowspan） ================= */
+.stust-tt {
+  height: 1px;
+}
+
+.stust-cell-merged {
+  height: 100%;
+  vertical-align: middle;
+}
+
+.stust-cell-merged > .stust-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .stust-cell-merged .stust-cname {
+    -webkit-line-clamp: 6;
+  }
+}
