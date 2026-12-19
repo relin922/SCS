@@ -1309,52 +1309,114 @@ body {
     padding: 14px 12px;
   }
 
-  /* 週課表手機版：固定左側節次欄，橫向滑動更順手 */
+  /* 週課表手機版：預設週一至週五單頁完整顯示（免左右滑動）；開啟週末時才啟用橫向捲動 */
   .tt-wrap {
     -webkit-overflow-scrolling: touch;
   }
 
   .stust-tt {
-    min-width: 540px;
-    font-size: 11px;
+    min-width: 0;
+    width: 100%;
+    font-size: 10px;
+  }
+
+  .stust-tt.has-weekend {
+    min-width: 480px;
   }
 
   .stust-tt .p-col {
-    width: 62px;
+    width: 36px;
+    padding: 3px 1px;
+    font-size: 10.5px;
+  }
+
+  .stust-tt.has-weekend .p-col {
     position: sticky;
     left: 0;
     z-index: 2;
     box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
   }
 
-  .stust-tt thead th.p-col {
+  .stust-tt.has-weekend thead th.p-col {
     z-index: 3;
+  }
+
+  .stust-tt .p-lbl-prefix,
+  .stust-tt .p-lbl-suffix {
+    display: none;
+  }
+
+  .stust-tt .p-time {
+    font-size: 8.5px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
   }
 
   .stust-tt th,
   .stust-tt td {
-    padding: 4px;
+    padding: 2px;
+  }
+
+  .stust-tt thead th {
+    padding: 6px 2px;
+    font-size: 10.5px;
   }
 
   .stust-cell-empty {
-    height: 44px;
+    height: 38px;
+  }
+
+  .stust-cell-empty.stust-cell-selected::after {
+    content: "✓ 已選";
+    font-size: 9.5px;
+    line-height: 1.15;
+    text-align: center;
   }
 
   .stust-card {
-    padding: 4px 5px;
+    padding: 3px 3px;
+    border-radius: 5px;
+    border-left-width: 2.5px;
+    margin-bottom: 2px;
+  }
+
+  .stust-tag-prefix {
+    display: none;
+  }
+
+  .stust-conflict .stust-tag-prefix {
+    display: inline;
   }
 
   .stust-cname {
-    font-size: 11px;
+    font-size: 9.5px;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .stust-cmeta {
-    font-size: 10px;
+    font-size: 8.5px;
+    line-height: 1.15;
+    margin-top: 1px;
+  }
+
+  .stust-meta-extra {
+    display: none;
+  }
+
+  .stust-card-rm {
+    top: 2px;
+    right: 2px;
+    padding: 1px 5px;
+    font-size: 9px;
   }
 
   .tt-status-select {
-    font-size: 10px;
-    padding: 2px 3px;
+    font-size: 9.5px;
+    padding: 1px 2px;
   }
 
   /* 搜尋結果表格：手機版轉為卡片式排版 */
@@ -2647,5 +2709,15 @@ body {
 
   .grad-course-row .detail-status-select {
     width: 100%;
+  }
+}
+
+.p-head-short {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .p-head-short {
+    display: inline;
   }
 }

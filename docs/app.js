@@ -1556,12 +1556,13 @@
       info.hasWeekend && !state.showWeekend ? "block" : "none";
 
     const days = state.showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
-    let ttHtml = '<table class="stust-tt"><thead><tr><th class="p-col">節次 / 時間</th>';
+    const ttCls = state.showWeekend ? "stust-tt has-weekend" : "stust-tt";
+    let ttHtml = `<table class="${ttCls}"><thead><tr><th class="p-col"><span class="p-lbl-prefix">節次 / </span><span class="p-head-short">節</span><span class="p-lbl-suffix">時間</span></th>`;
     for (const d of days) ttHtml += `<th>${DAY_NAMES[d]}</th>`;
     ttHtml += "</tr></thead><tbody>";
 
     for (const p of VALID_PERIODS) {
-      ttHtml += `<tr><td class="p-col">第 ${p} 節<span class="p-time">${PERIOD_TIMES[p]}</span></td>`;
+      ttHtml += `<tr><td class="p-col"><span class="p-lbl-prefix">第 </span>${p}<span class="p-lbl-suffix"> 節</span><span class="p-time">${PERIOD_TIMES[p]}</span></td>`;
       for (const d of days) {
         const entries = info.slotMap.get(`${d}-${p}`) || [];
         if (entries.length === 0) {
@@ -1590,8 +1591,8 @@
           ttHtml += `
             <div class="${cls}${statusCls}" data-tt-cid="${escapeHtml(c.id)}" data-tt-src="${item.source}">
               <button type="button" class="stust-card-rm" data-tt-rm-cid="${escapeHtml(c.id)}" data-tt-rm-src="${item.source}" title="從課表移除此課程">✕ 刪課</button>
-              <div class="stust-cname">[${tag}] ${escapeHtml(c.name)}</div>
-              <div class="stust-cmeta">${escapeHtml(c.teacher || "未標示")} · ${escapeHtml(c.id)} · ${escapeHtml(c.type)} (${formatCredits(c.credits)}學分)</div>
+              <div class="stust-cname"><span class="stust-tag-prefix">[${tag}] </span>${escapeHtml(c.name)}</div>
+              <div class="stust-cmeta"><span class="stust-meta-teacher">${escapeHtml(c.teacher || "未標示")}</span><span class="stust-meta-extra"> · ${escapeHtml(c.id)} · ${escapeHtml(c.type)}</span><span class="stust-meta-cred"> (${formatCredits(c.credits)}學分)</span></div>
               ${statusHtml}
             </div>
           `;
