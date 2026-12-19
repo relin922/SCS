@@ -1925,6 +1925,591 @@
     }
   }
 
+
+  // ============================================================================
+  // 匯出課表圖片 (Canvas PNG) & 匯出／匯入課表 (JSON)
+  // ============================================================================
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines = 4) {
+    const str = String(text || "");
+    if (!str) return [];
+    const lines = [];
+    let current = "";
+    for (const ch of str) {
+      const test = current + ch;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = ch;
+        if (lines.length >= maxLines) break;
+      } else {
+        current = test;
+      }
+    }
+    if (current && lines.length < maxLines) {
+      lines.push(current);
+    } else if (current && lines.length === maxLines) {
+      const last = lines[maxLines - 1];
+      let trimmed = last;
+      while (trimmed.length > 1 && ctx.measureText(trimmed + "…").width > maxWidth) {
+        trimmed = trimmed.slice(0, -1);
+      }
+      lines[maxLines - 1] = trimmed + "…";
+    }
+    return lines;
+  }
+
+  function exportTimetableImage() {
+    if (!state.catalog) {
+      showToast("尚未載入課程資料，無法匯出圖片");
+      return;
+    }
+
+    const info = analyzeSchedule();
+    const enrCredits = info.enrolledCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
+    const simCredits = info.simCourses.reduce((acc, c) => acc + Number(c.credits || 0), 0);
+    const days = state.showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
+
+    let hasEvening = false;
+    for (const key of info.slotMap.keys()) {
+      const p = Number(key.split("-")[1]);
+      if (p >= 11) {
+        hasEvening = true;
+        break;
+      }
+    }
+    const periods = hasEvening ? VALID_PERIODS : VALID_PERIODS.filter((p) => p <= 9);
+
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const palette = isDark
+      ? {
+          bg: "#0b1120",
+          surface: "#111827",
+          headerBg: "#1e293b",
+          border: "#263244",
+          text: "#f1f5f9",
+          textSec: "#cbd5e1",
+          muted: "#94a3b8",
+          enrolledBg: "#172554",
+          enrolledBorder: "#60a5fa",
+          enrolledText: "#dbeafe",
+          simBg: "#064e3b",
+          simBorder: "#34d399",
+          simText: "#d1fae5",
+          conflictBg: "#450a0a",
+          conflictBorder: "#f87171",
+          conflictText: "#fecaca",
+          accent: "#818cf8",
+        }
+      : {
+          bg: "#f3f5f9",
+          surface: "#ffffff",
+          headerBg: "#f8fafc",
+          border: "#cbd5e1",
+          text: "#0f172a",
+          textSec: "#334155",
+          muted: "#64748b",
+          enrolledBg: "#eff6ff",
+          enrolledBorder: "#3b82f6",
+          enrolledText: "#1e3a8a",
+          simBg: "#ecfdf5",
+          simBorder: "#10b981",
+          simText: "#065f46",
+          conflictBg: "#fef2f2",
+          conflictBorder: "#ef4444",
+          conflictText: "#991b1b",
+          accent: "#4f46e5",
+        };
+
+    const padX = 28;
+    const padY = 26;
+    const titleH = 58;
+    const theadH = 38;
+    const pColW = 92;
+    const dayColW = days.length > 5 ? 160 : 192;
+    const tableW = pColW + days.length * dayColW;
+    const footerH = 34;
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      showToast("瀏覽器不支援畫布匯出");
+      return;
+    }
+
+    const fontFamily = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+    const cardPadX = 8;
+    const cardPadY = 6;
+    const cellPad = 5;
+    const cardGap = 4;
+    const cardInnerW = dayColW - cellPad * 2 - cardPadX * 2 - 4;
+
+    // 預先計算每一列高度與每張卡片文字斷行
+    const rowLayouts = periods.map((p) => {
+      let maxCellH = 56;
+      const cellCards = new Map();
+
+      for (const d of days) {
+        const entries = info.slotMap.get(`${d}-${p}`) || [];
+        if (entries.length === 0) continue;
+        const isConflict = entries.length > 1;
+        let totalH = cellPad * 2;
+        const cards = [];
+
+        entries.forEach((item, idx) => {
+          const c = item.course;
+          const tag = isConflict ? "[衝堂] " : item.source === "sim" ? "[模擬] " : "";
+          ctx.font = `700 12.5px ${fontFamily}`;
+          const nameLines = wrapCanvasText(ctx, `${tag}${c.name}`, cardInnerW, 3);
+          const metaStr = `${c.teacher || "未標示"} · ${formatCredits(c.credits)}學分`;
+          ctx.font = `500 11px ${fontFamily}`;
+          const metaLines = wrapCanvasText(ctx, metaStr, cardInnerW, 2);
+
+          const showStatus = !isLatestSemester(state.activeSemes);
+          const cStatus = showStatus ? getCourseStatus(c.id) : "passed";
+          const hasStatusBadge = showStatus && cStatus !== "passed";
+          const h =
+            cardPadY * 2 +
+            nameLines.length * 16 +
+            3 +
+            metaLines.length * 14 +
+            (hasStatusBadge ? 16 : 0);
+
+          cards.push({
+            item,
+            isConflict,
+            nameLines,
+            metaLines,
+            cStatus,
+            hasStatusBadge,
+            h,
+          });
+          totalH += h + (idx > 0 ? cardGap : 0);
+        });
+
+        cellCards.set(d, cards);
+        if (totalH > maxCellH) maxCellH = totalH;
+      }
+
+      return { period: p, height: maxCellH, cellCards };
+    });
+
+    const tableH = theadH + rowLayouts.reduce((acc, r) => acc + r.height, 0);
+    const totalW = padX * 2 + tableW;
+    const totalH = padY * 2 + titleH + tableH + footerH;
+
+    const dpr = 2;
+    canvas.width = totalW * dpr;
+    canvas.height = totalH * dpr;
+    ctx.scale(dpr, dpr);
+
+    // 背景
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    // 標題列
+    const semLabel = state.catalog.semesterLabel || state.activeSemes || "";
+    const clsLabel = state.selectedClass || "自訂課表";
+    ctx.fillStyle = palette.text;
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.textBaseline = "middle";
+    ctx.fillText(`南臺科技大學｜${semLabel} 週課表`, padX, padY + 16);
+
+    ctx.fillStyle = palette.muted;
+    ctx.font = `500 12.5px ${fontFamily}`;
+    ctx.fillText(`班級／課表：${clsLabel}`, padX, padY + 40);
+
+    const summaryText = `已選 ${info.enrolledCourses.length} 門 (${formatCredits(enrCredits)}學分)${
+      info.simCourses.length > 0
+        ? ` ＋ 模擬 ${info.simCourses.length} 門 (${formatCredits(simCredits)}學分)`
+        : ""
+    } ｜ 佔用 ${info.occupiedKeys.size} 節${info.conflicts.length > 0 ? ` ｜ ⚠️ 衝堂 ${info.conflicts.length} 節` : ""}`;
+    ctx.textAlign = "right";
+    ctx.fillStyle = info.conflicts.length > 0 ? palette.conflictBorder : palette.accent;
+    ctx.font = `700 13px ${fontFamily}`;
+    ctx.fillText(summaryText, totalW - padX, padY + 26);
+    ctx.textAlign = "left";
+
+    // 表格外框
+    const tX = padX;
+    const tY = padY + titleH;
+    drawRoundedRect(ctx, tX, tY, tableW, tableH, 10);
+    ctx.fillStyle = palette.surface;
+    ctx.fill();
+
+    // 表頭底色
+    ctx.save();
+    drawRoundedRect(ctx, tX, tY, tableW, tableH, 10);
+    ctx.clip();
+
+    ctx.fillStyle = palette.headerBg;
+    ctx.fillRect(tX, tY, tableW, theadH);
+
+    // 節次欄底色
+    ctx.fillRect(tX, tY + theadH, pColW, tableH - theadH);
+
+    // 表頭文字
+    ctx.fillStyle = palette.textSec;
+    ctx.font = `700 13px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("節次 / 時間", tX + pColW / 2, tY + theadH / 2);
+    days.forEach((d, idx) => {
+      ctx.fillText(DAY_NAMES[d], tX + pColW + idx * dayColW + dayColW / 2, tY + theadH / 2);
+    });
+
+    // 繪製格線與內容
+    let curY = tY + theadH;
+    for (const row of rowLayouts) {
+      // 水平分隔線
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tX, curY);
+      ctx.lineTo(tX + tableW, curY);
+      ctx.stroke();
+
+      // 節次欄文字
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = palette.textSec;
+      ctx.font = `700 12.5px ${fontFamily}`;
+      ctx.fillText(`第 ${row.period} 節`, tX + pColW / 2, curY + row.height / 2 - 8);
+      ctx.fillStyle = palette.muted;
+      ctx.font = `500 10.5px ${fontFamily}`;
+      ctx.fillText(PERIOD_TIMES[row.period] || "", tX + pColW / 2, curY + row.height / 2 + 10);
+
+      // 各天課程卡片
+      days.forEach((d, dIdx) => {
+        const cellX = tX + pColW + dIdx * dayColW;
+        const cards = row.cellCards.get(d);
+        if (!cards || cards.length === 0) return;
+
+        if (cards.length > 1) {
+          ctx.fillStyle = isDark ? "rgba(239, 68, 68, 0.1)" : "rgba(254, 226, 226, 0.45)";
+          ctx.fillRect(cellX, curY, dayColW, row.height);
+        }
+
+        let cardY = curY + cellPad;
+        const cardW = dayColW - cellPad * 2;
+        for (const card of cards) {
+          const isSim = card.item.source === "sim";
+          const bg = card.isConflict
+            ? palette.conflictBg
+            : isSim
+            ? palette.simBg
+            : palette.enrolledBg;
+          const border = card.isConflict
+            ? palette.conflictBorder
+            : isSim
+            ? palette.simBorder
+            : palette.enrolledBorder;
+          const textCol = card.isConflict
+            ? palette.conflictText
+            : isSim
+            ? palette.simText
+            : palette.enrolledText;
+
+          drawRoundedRect(ctx, cellX + cellPad, cardY, cardW, card.h, 6);
+          ctx.fillStyle = bg;
+          ctx.fill();
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // 左側色條
+          ctx.fillStyle = border;
+          ctx.fillRect(cellX + cellPad, cardY + 2, 3.5, card.h - 4);
+
+          // 課程名稱與資訊
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          let txtY = cardY + cardPadY;
+          const txtX = cellX + cellPad + cardPadX + 2;
+
+          ctx.fillStyle = textCol;
+          ctx.font = `700 12.5px ${fontFamily}`;
+          for (const line of card.nameLines) {
+            ctx.fillText(line, txtX, txtY);
+            txtY += 16;
+          }
+
+          txtY += 2;
+          ctx.fillStyle = textCol;
+          ctx.globalAlpha = 0.84;
+          ctx.font = `500 11px ${fontFamily}`;
+          for (const line of card.metaLines) {
+            ctx.fillText(line, txtX, txtY);
+            txtY += 14;
+          }
+          ctx.globalAlpha = 1;
+
+          if (card.hasStatusBadge) {
+            const stText = card.cStatus === "failed" ? "不及格/未通過" : "尚未取得";
+            ctx.fillStyle = card.cStatus === "failed" ? "#ef4444" : "#d97706";
+            ctx.font = `700 10.5px ${fontFamily}`;
+            ctx.fillText(`[${stText}]`, txtX, txtY + 2);
+          }
+
+          cardY += card.h + cardGap;
+        }
+      });
+
+      curY += row.height;
+    }
+
+    // 垂直分隔線
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < days.length; i++) {
+      const vx = tX + pColW + i * dayColW;
+      ctx.beginPath();
+      ctx.moveTo(vx, tY);
+      ctx.lineTo(vx, tY + tableH);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // 外框描邊
+    drawRoundedRect(ctx, tX, tY, tableW, tableH, 10);
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 頁尾圖例與時間戳
+    const footY = tY + tableH + 18;
+    const legends = [
+      { label: "已選", color: palette.enrolledBorder },
+      { label: "模擬", color: palette.simBorder },
+      { label: "衝堂", color: palette.conflictBorder },
+    ];
+    let lx = padX;
+    ctx.textBaseline = "middle";
+    ctx.font = `600 11.5px ${fontFamily}`;
+    for (const lg of legends) {
+      ctx.fillStyle = lg.color;
+      drawRoundedRect(ctx, lx, footY - 5, 10, 10, 2);
+      ctx.fill();
+      ctx.fillStyle = palette.textSec;
+      ctx.fillText(lg.label, lx + 15, footY);
+      lx += 58;
+    }
+
+    const now = new Date();
+    const stamp = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${String(
+      now.getDate()
+    ).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(
+      now.getMinutes()
+    ).padStart(2, "0")} 匯出`;
+    ctx.textAlign = "right";
+    ctx.fillStyle = palette.muted;
+    ctx.font = `500 11.5px ${fontFamily}`;
+    ctx.fillText(stamp, totalW - padX, footY);
+    ctx.textAlign = "left";
+
+    const safeClass = (state.selectedClass || "自訂課表").replace(/[\\/:*?"<>|]/g, "_");
+    const filename = `南臺課表_${state.activeSemes || "schedule"}_${safeClass}.png`;
+
+    const triggerDownload = (url, revokeAfter) => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (revokeAfter) {
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+      showToast(`已匯出課表圖片：${filename}`);
+    };
+
+    if (typeof canvas.toBlob === "function") {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          triggerDownload(canvas.toDataURL("image/png"), false);
+          return;
+        }
+        triggerDownload(URL.createObjectURL(blob), true);
+      }, "image/png");
+    } else {
+      triggerDownload(canvas.toDataURL("image/png"), false);
+    }
+  }
+
+  function exportScheduleJson() {
+    if (!state.activeSemes) {
+      showToast("尚未載入學期資料");
+      return;
+    }
+    saveUserState(state.activeSemes);
+    const semesters = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(STORAGE_PREFIX)) continue;
+        const semId = key.slice(STORAGE_PREFIX.length);
+        if (!semId || semId === "last_semes") continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            semesters[semId] = parsed;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    if (!semesters[state.activeSemes]) {
+      semesters[state.activeSemes] = {
+        enrolledIds: state.enrolledIds,
+        simIds: state.simIds,
+        courseStatuses: state.courseStatuses,
+        selectedClass: state.selectedClass,
+        prefillSelfOpt: state.prefillSelfOpt,
+        prefillAdvisor: state.prefillAdvisor,
+        prefillWinter: state.prefillWinter,
+        showWeekend: state.showWeekend,
+        skipWinter: state.skipWinter,
+      };
+    }
+
+    let gradConfig = null;
+    try {
+      const rawGrad = localStorage.getItem(GRAD_STORAGE_KEY);
+      if (rawGrad) gradConfig = JSON.parse(rawGrad);
+    } catch {
+      // ignore
+    }
+
+    const payload = {
+      app: "stust-course-planner",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      activeSemes: state.activeSemes,
+      semesters,
+      gradConfig,
+    };
+
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const filename = `stust-schedule-${state.activeSemes}.json`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(`已匯出課表備份（共 ${Object.keys(semesters).length} 個學期）`);
+  }
+
+  async function importScheduleFromFile(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      const text = await file.text();
+      parsed = JSON.parse(text);
+    } catch {
+      showToast("匯入失敗：檔案不是有效的 JSON 格式");
+      return;
+    }
+
+    if (!parsed || typeof parsed !== "object") {
+      showToast("匯入失敗：課表格式不正確");
+      return;
+    }
+
+    const normalizeSemPayload = (obj) => ({
+      enrolledIds: Array.isArray(obj.enrolledIds) ? obj.enrolledIds.map(String) : [],
+      simIds: Array.isArray(obj.simIds) ? obj.simIds.map(String) : [],
+      courseStatuses:
+        obj.courseStatuses && typeof obj.courseStatuses === "object" ? obj.courseStatuses : {},
+      selectedClass: typeof obj.selectedClass === "string" ? obj.selectedClass : "",
+      prefillSelfOpt: Boolean(obj.prefillSelfOpt),
+      prefillAdvisor: obj.prefillAdvisor !== undefined ? Boolean(obj.prefillAdvisor) : true,
+      prefillWinter: Boolean(obj.prefillWinter),
+      showWeekend: Boolean(obj.showWeekend),
+      skipWinter: obj.skipWinter !== undefined ? Boolean(obj.skipWinter) : true,
+    });
+
+    const importedSems = {};
+    if (parsed.semesters && typeof parsed.semesters === "object") {
+      for (const [semId, semObj] of Object.entries(parsed.semesters)) {
+        if (semObj && typeof semObj === "object") {
+          importedSems[semId] = normalizeSemPayload(semObj);
+        }
+      }
+    } else if (Array.isArray(parsed.enrolledIds) || Array.isArray(parsed.simIds)) {
+      const targetSem = typeof parsed.semes === "string" && parsed.semes ? parsed.semes : state.activeSemes;
+      if (targetSem) {
+        importedSems[targetSem] = normalizeSemPayload(parsed);
+      }
+    }
+
+    const semKeys = Object.keys(importedSems);
+    if (semKeys.length === 0) {
+      showToast("匯入失敗：檔案中找不到任何課表資料");
+      return;
+    }
+
+    try {
+      for (const [semId, semData] of Object.entries(importedSems)) {
+        localStorage.setItem(STORAGE_PREFIX + semId, JSON.stringify(semData));
+      }
+      if (parsed.gradConfig && typeof parsed.gradConfig === "object") {
+        localStorage.setItem(GRAD_STORAGE_KEY, JSON.stringify(parsed.gradConfig));
+        loadGradConfig();
+      }
+    } catch {
+      showToast("匯入失敗：無法寫入瀏覽器儲存空間");
+      return;
+    }
+
+    const availableIds = new Set(
+      state.indexData && Array.isArray(state.indexData.semesters)
+        ? state.indexData.semesters.map((s) => s.id)
+        : []
+    );
+    let targetSemes = state.activeSemes;
+    if (parsed.activeSemes && availableIds.has(parsed.activeSemes)) {
+      targetSemes = parsed.activeSemes;
+    } else {
+      const firstAvail = semKeys.find((id) => availableIds.has(id));
+      if (firstAvail) targetSemes = firstAvail;
+    }
+
+    if (targetSemes) {
+      const semesSel = document.getElementById("selectSemester");
+      if (semesSel) semesSel.value = targetSemes;
+      await loadSemesterCatalog(targetSemes);
+    }
+
+    const gradModal = document.getElementById("gradModal");
+    if (gradModal && gradModal.style.display === "flex") {
+      await ensureSavedCatalogsLoaded();
+      renderGraduationModal();
+    }
+
+    showToast(`已成功匯入課表（共 ${semKeys.length} 個學期紀錄）`);
+  }
+
   // ============================================================================
   // 資料載入與事件綁定
   // ============================================================================
@@ -2158,6 +2743,29 @@
       saveUserState(state.activeSemes);
       renderAll();
     });
+
+    const btnExportImg = document.getElementById("btnExportImage");
+    if (btnExportImg) {
+      btnExportImg.addEventListener("click", exportTimetableImage);
+    }
+
+    const btnExportSched = document.getElementById("btnExportSchedule");
+    if (btnExportSched) {
+      btnExportSched.addEventListener("click", exportScheduleJson);
+    }
+
+    const btnImportSched = document.getElementById("btnImportSchedule");
+    const inpImportSched = document.getElementById("inputImportSchedule");
+    if (btnImportSched && inpImportSched) {
+      btnImportSched.addEventListener("click", () => inpImportSched.click());
+      inpImportSched.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          await importScheduleFromFile(file);
+        }
+        e.target.value = "";
+      });
+    }
 
     document.getElementById("inputKeyword").addEventListener("input", (e) => {
       state.keyword = e.target.value;

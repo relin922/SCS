@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=25" />
+  <link rel="stylesheet" href="./style.css?v=26" />
   <script>
     (function () {
       try {
@@ -138,6 +138,12 @@
               <span class="legend-item"><span class="legend-dot legend-enrolled"></span>已選</span>
               <span class="legend-item"><span class="legend-dot legend-sim"></span>模擬</span>
               <span class="legend-item"><span class="legend-dot legend-conflict"></span>衝堂</span>
+            </div>
+            <div class="tt-io-actions">
+              <button id="btnExportImage" class="btn btn-ghost btn-sm tt-io-btn" type="button" title="將目前週課表匯出為高畫質 PNG 圖片">📷 匯出圖片</button>
+              <button id="btnExportSchedule" class="btn btn-ghost btn-sm tt-io-btn" type="button" title="匯出課表備份檔 (.json)，可於其他裝置匯入還原">💾 匯出課表</button>
+              <button id="btnImportSchedule" class="btn btn-ghost btn-sm tt-io-btn" type="button" title="從課表備份檔 (.json) 匯入課表">📂 匯入課表</button>
+              <input id="inputImportSchedule" type="file" accept=".json,application/json" style="display:none;" />
             </div>
           </div>
         </div>
@@ -401,6 +407,6 @@
   <!-- 操作提示 Toast -->
   <div id="toast" class="toast" aria-live="polite"></div>
 
-  <script src="./app.js?v=25"></script>
+  <script src="./app.js?v=26"></script>
 </body>
 </html>

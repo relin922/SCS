@@ -2721,3 +2721,52 @@ body {
     display: inline;
   }
 }
+
+
+/* ================= V26: 匯出課表圖片與匯出/匯入課表按鈕 ================= */
+.tt-io-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tt-io-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.tt-io-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+:root[data-theme="dark"] .tt-io-btn {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+:root[data-theme="dark"] .tt-io-btn:hover:not(:disabled) {
+  border-color: #818cf8;
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.22);
+}
+
+@media (max-width: 768px) {
+  .tt-io-actions {
+    width: 100%;
+  }
+
+  .tt-io-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
