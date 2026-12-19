@@ -2672,3 +2672,109 @@ body {
     font-size: 9.5px;
   }
 }
+
+/* ================= 週課表卡片：電腦懸停刪課 / 手機二次點擊刪課 ================= */
+.stust-card {
+  position: relative;
+}
+
+.tt-rm-btn {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 4;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(254, 242, 242, 0.96);
+  color: #dc2626;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+}
+
+.tt-rm-btn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.tt-rm-touch-overlay {
+  display: none;
+}
+
+/* 電腦端：滑鼠移到卡片上才顯示刪課按鈕 */
+@media (hover: hover) and (pointer: fine) {
+  .tt-rm-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-2px);
+  }
+
+  .stust-card:hover .tt-rm-btn,
+  .stust-card:focus-within .tt-rm-btn {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+/* 手機 / 觸控端：第一次點顯示確認覆蓋，再點一次刪課 */
+@media (hover: none), (pointer: coarse) {
+  .stust-card[data-tt-rm-id] {
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .stust-card.is-rm-armed {
+    box-shadow: 0 0 0 1.5px #ef4444;
+  }
+
+  .stust-card.is-rm-armed .tt-rm-touch-overlay {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 3px;
+    background: rgba(220, 38, 38, 0.9);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    border-radius: inherit;
+    animation: ttArmFadeIn 0.12s ease;
+  }
+}
+
+@keyframes ttArmFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:root[data-theme="dark"] .tt-rm-btn {
+  background: rgba(127, 29, 29, 0.95);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+:root[data-theme="dark"] .tt-rm-btn:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+}
