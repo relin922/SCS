@@ -2023,42 +2023,42 @@
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     const palette = isDark
       ? {
-          bg: "#121212",
-          surface: "#1e1e1e",
-          headerBg: "#272727",
-          border: "rgba(255, 255, 255, 0.14)",
-          text: "rgba(255, 255, 255, 0.87)",
-          textSec: "rgba(255, 255, 255, 0.64)",
-          muted: "rgba(255, 255, 255, 0.54)",
-          enrolledBg: "#283159",
-          enrolledBorder: "#9fa8da",
-          enrolledText: "#e8eaf6",
-          simBg: "#1b433e",
-          simBorder: "#80cbc4",
-          simText: "#e0f2f1",
-          conflictBg: "#442228",
-          conflictBorder: "#cf6679",
-          conflictText: "#ffcdd2",
-          accent: "#9fa8da",
+          bg: "#0b1120",
+          surface: "#111827",
+          headerBg: "#1e293b",
+          border: "#263244",
+          text: "#f1f5f9",
+          textSec: "#cbd5e1",
+          muted: "#94a3b8",
+          enrolledBg: "#172554",
+          enrolledBorder: "#60a5fa",
+          enrolledText: "#dbeafe",
+          simBg: "#064e3b",
+          simBorder: "#34d399",
+          simText: "#d1fae5",
+          conflictBg: "#450a0a",
+          conflictBorder: "#f87171",
+          conflictText: "#fecaca",
+          accent: "#818cf8",
         }
       : {
-          bg: "#fafafa",
+          bg: "#f3f5f9",
           surface: "#ffffff",
-          headerBg: "#f5f5f5",
-          border: "rgba(0, 0, 0, 0.14)",
-          text: "rgba(0, 0, 0, 0.87)",
-          textSec: "rgba(0, 0, 0, 0.60)",
-          muted: "rgba(0, 0, 0, 0.54)",
-          enrolledBg: "#e8eaf6",
-          enrolledBorder: "#3f51b5",
-          enrolledText: "#1a237e",
-          simBg: "#e0f2f1",
-          simBorder: "#00897b",
-          simText: "#004d40",
-          conflictBg: "#ffebee",
-          conflictBorder: "#d32f2f",
-          conflictText: "#b71c1c",
-          accent: "#3f51b5",
+          headerBg: "#f8fafc",
+          border: "#cbd5e1",
+          text: "#0f172a",
+          textSec: "#334155",
+          muted: "#64748b",
+          enrolledBg: "#eff6ff",
+          enrolledBorder: "#3b82f6",
+          enrolledText: "#1e3a8a",
+          simBg: "#ecfdf5",
+          simBorder: "#10b981",
+          simText: "#065f46",
+          conflictBg: "#fef2f2",
+          conflictBorder: "#ef4444",
+          conflictText: "#991b1b",
+          accent: "#4f46e5",
         };
 
     const padX = 28;
@@ -2077,7 +2077,7 @@
       return;
     }
 
-    const fontFamily = '"Roboto", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+    const fontFamily = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
     const cardPadX = 8;
     const cardPadY = 6;
     const cellPad = 5;
@@ -2655,30 +2655,8 @@
     renderAll();
   }
 
-  function initMaterialRipple() {
-    document.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      const host = e.target.closest(
-        ".btn, .btn-topbar-grad, .mobile-grad-btn, .mobile-sidebar-btn, .day-chip, .period-chip, .filter-pill, .switch-pill, .theme-btn"
-      );
-      if (!host || host.disabled) return;
-      host.classList.add("mdc-ripple-host");
-      const rect = host.getBoundingClientRect();
-      const size = Math.max(rect.width, rect.height) * 1.4;
-      const wave = document.createElement("span");
-      wave.className = "mdc-ripple-wave";
-      wave.style.width = `${size}px`;
-      wave.style.height = `${size}px`;
-      wave.style.left = `${e.clientX - rect.left - size / 2}px`;
-      wave.style.top = `${e.clientY - rect.top - size / 2}px`;
-      host.appendChild(wave);
-      setTimeout(() => wave.remove(), 520);
-    });
-  }
-
   async function bootstrap() {
     initThemeController();
-    initMaterialRipple();
     loadGradConfig();
     bindEvents();
     bindGradEvents();
